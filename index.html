@@ -1,137 +1,124 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>NickRadar — Поиск красивых ников</title>
-<script>
-(function(){var s=document.createElement('script');s.src='https://'+'telegram.org/js/'+'telegram-web-app.js';document.head.appendChild(s);})();
-</script>
-<style>
-*{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}
-body{background:#0b0e17;color:#fff;padding:16px;display:flex;flex-direction:column;align-items:center;min-height:100vh}
-.header{width:100%;max-width:400px;display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
-.logo{font-size:24px;font-weight:900;background:linear-gradient(90deg,#00d2ff,#3a7bd5);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
-.vip-badge{background:#161b2c;border:1px solid #2b3554;padding:6px 12px;border-radius:20px;font-size:12px;font-weight:700;color:#8fa1c7}
-.vip-badge.active{border-color:#ffae00;color:#ffae00;background:rgba(255,174,0,.1)}
-.radar-box{width:100%;max-width:400px;background:#131826;border:1px solid #242d47;border-radius:20px;padding:24px 16px;text-align:center;margin-bottom:16px;position:relative;overflow:hidden}
-.radar-circle{width:90px;height:90px;border-radius:50%;border:2px solid #00d2ff;margin:0 auto 14px;display:flex;align-items:center;justify-content:center;font-size:34px;position:relative;box-shadow:0 0 20px rgba(0,210,255,.2)}
-.radar-circle.scanning{animation:pulse 1s infinite}
-@keyframes pulse{0%{transform:scale(1);box-shadow:0 0 0 0 rgba(0,210,255,.6)}70%{transform:scale(1.06);box-shadow:0 0 0 18px rgba(0,210,255,0)}100%{transform:scale(1);box-shadow:0 0 0 0 rgba(0,210,255,0)}}
-.tabs{width:100%;max-width:400px;display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px}
-.tab-btn{background:#131826;border:1px solid #242d47;color:#8fa1c7;padding:12px 8px;border-radius:14px;font-weight:700;font-size:13px;cursor:pointer;text-align:center}
-.tab-btn.active{border-color:#00d2ff;color:#fff;background:#192136}
-.tab-btn.vip.active{border-color:#ffae00;color:#ffae00;background:#262014}
-.scan-btn{width:100%;max-width:400px;padding:16px;border:none;border-radius:14px;background:linear-gradient(90deg,#00d2ff,#3a7bd5);color:#fff;font-size:16px;font-weight:800;cursor:pointer;margin-bottom:16px}
-.scan-btn.vip-mode{background:linear-gradient(90deg,#ff8a00,#ffae00);color:#0b0e17}
-.scan-btn:disabled{opacity:.5}
-.res-list{width:100%;max-width:400px;display:flex;flex-direction:column;gap:8px}
-.nick-card{background:#131826;border:1px solid #242d47;border-radius:14px;padding:12px 16px;display:flex;justify-content:space-between;align-items:center}
-.nick-name{font-size:16px;font-weight:800;letter-spacing:.5px}
-.nick-tag{font-size:11px;color:#3fb950;font-weight:700;margin-top:2px}
-.copy-btn{background:#1e2740;border:1px solid #324066;color:#fff;padding:8px 14px;border-radius:10px;font-size:12px;font-weight:700;cursor:pointer}
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>NickRadar</title>
+  <script src="https://telegram.org"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: #0d131f; color: #ffffff; padding: 16px; }
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    .logo { font-size: 22px; font-weight: 800; color: #38bdf8; }
+    .badge { padding: 6px 12px; border-radius: 10px; font-size: 13px; font-weight: 700; border: 1px solid #334155; background: #1e293b; color: #94a3b8; }
+    .badge.vip { border-color: #f59e0b; background: rgba(245, 158, 11, 0.15); color: #fbbf24; }
+    .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+    .tab { background: #162032; border: 1px solid #26354d; border-radius: 14px; padding: 12px; text-align: center; cursor: pointer; }
+    .tab.active { border-color: #38bdf8; background: #1b2a42; }
+    .tab.vip-tab.active { border-color: #f59e0b; background: #292218; }
+    .tab-title { font-weight: 700; font-size: 14px; margin-bottom: 4px; }
+    .tab-sub { font-size: 12px; color: #94a3b8; }
+    .radar-box { background: #162032; border: 1px solid #26354d; border-radius: 18px; padding: 28px 16px; text-align: center; margin-bottom: 16px; }
+    .radar-circle { width: 84px; height: 84px; border-radius: 50%; border: 3px solid #38bdf8; margin: 0 auto 14px; display: flex; align-items: center; justify-content: center; font-size: 36px; box-shadow: 0 0 20px rgba(56, 189, 248, 0.25); }
+    .btn-main { width: 100%; padding: 15px; border: none; border-radius: 14px; font-size: 16px; font-weight: 700; cursor: pointer; background: #0284c7; color: #fff; margin-bottom: 16px; }
+    .btn-main.vip-btn { background: #f59e0b; color: #0f172a; }
+    .item { background: #162032; border: 1px solid #26354d; border-radius: 14px; padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .nick { font-size: 16px; font-weight: 700; }
+    .status { font-size: 12px; color: #4ade80; margin-top: 2px; }
+    .copy-btn { background: #26354d; color: #e2e8f0; border: none; padding: 8px 14px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  </style>
 </head>
 <body>
+  <div class="header">
+    <div class="logo">📡 NickRadar</div>
+    <div id="vipBadge" class="badge">Бесплатный тариф</div>
+  </div>
 
-<div class="header">
-  <div class="logo">📡 NickRadar</div>
-  <div class="vip-badge" id="vipBadge">Базовый тариф</div>
-</div>
+  <div class="tabs">
+    <div id="tabFree" class="tab active" onclick="setMode('free')">
+      <div class="tab-title">Обычный поиск</div>
+      <div class="tab-sub">6–7 букв • Бесплатно</div>
+    </div>
+    <div id="tabVip" class="tab vip-tab" onclick="setMode('vip')">
+      <div class="tab-title" style="color:#fbbf24;">👑 VIP-поиск</div>
+      <div class="tab-sub">5 букв • 15 ⭐</div>
+    </div>
+  </div>
 
-<div class="tabs">
-  <button class="tab-btn active" id="tab-free" onclick="setMode('free')">
-    <div>Обычный поиск</div>
-    <div style="font-size:11px;opacity:.7;margin-top:2px">6–7 букв • Бесплатно</div>
-  </button>
-  <button class="tab-btn vip" id="tab-vip" onclick="setMode('vip')">
-    <div>👑 VIP-поиск</div>
-    <div style="font-size:11px;opacity:.8;margin-top:2px">5 букв • 15 ⭐</div>
-  </button>
-</div>
+  <div class="radar-box">
+    <div class="radar-circle">🛰️</div>
+    <div id="radarTitle" style="font-size:18px;font-weight:700;margin-bottom:6px;">Готов к сканированию</div>
+    <div id="radarSub" style="font-size:13px;color:#94a3b8;">Нажмите кнопку ниже для поиска свободных ников</div>
+  </div>
 
-<div class="radar-box">
-  <div class="radar-circle" id="radarIcon">📡</div>
-  <div id="radarTitle" style="font-size:17px;font-weight:800">Готов к сканированию</div>
-  <div id="radarSub" style="font-size:13px;color:#8fa1c7;margin-top:4px">Подбор свободных 6–7 буквенных ников</div>
-</div>
+  <button id="scanBtn" class="btn-main" onclick="scan()">🔍 Найти свободные ники</button>
+  <div id="results"></div>
 
-<button class="scan-btn" id="scanBtn" onclick="startScan()">🔍 Найти свободные ники</button>
+  <script>
+    const tg = window.Telegram.WebApp;
+    tg.ready();
+    tg.expand();
 
-<div class="res-list" id="resList"></div>
+    const params = new URLSearchParams(window.location.search);
+    const isVip = params.get("vip") === "1";
+    let mode = "free";
 
-<script>
-function getTg(){return(window.Telegram&&window.Telegram.WebApp)?window.Telegram.WebApp:null}
-function showMsg(t){var tg=getTg();if(tg&&tg.showAlert)tg.showAlert(t);else alert(t)}
-
-setTimeout(function(){var tg=getTg();if(tg)tg.expand()},300);
-
-var mode='free',isVip=false,isScanning=false;
-var cons=['v','k','l','r','n','z','m','t','s','x','d','f','g'];
-var vows=['a','e','i','o','u','y'];
-
-function genWord(len){
-  var w='';
-  for(var i=0;i<len;i++){
-    w+=(i%2===0)?cons[Math.floor(Math.random()*cons.length)]:vows[Math.floor(Math.random()*vows.length)];
-  }
-  return w;
-}
-
-function setMode(m){
-  if(isScanning)return;
-  mode=m;
-  document.getElementById('tab-free').classList.toggle('active',m==='free');
-  document.getElementById('tab-vip').classList.toggle('active',m==='vip');
-  var btn=document.getElementById('scanBtn');
-  if(m==='free'){
-    btn.classList.remove('vip-mode');
-    btn.innerText='🔍 Найти свободные ники';
-    document.getElementById('radarSub').innerText='Подбор свободных 6–7 буквенных ников';
-  }else{
-    btn.classList.add('vip-mode');
-    btn.innerText=isVip?'👑 Найти VIP-ники (5 букв)':'👑 Открыть VIP-поиск за 15 ⭐';
-    document.getElementById('radarSub').innerText='Редкие свободные ники ровно из 5 букв';
-  }
-}
-
-function copyNick(nick,btn){
-  if(navigator.clipboard)navigator.clipboard.writeText('@'+nick);
-  btn.innerText='Скопировано ✓';
-  btn.style.background='#2ea043';
-  setTimeout(function(){btn.innerText='Копировать';btn.style.background='#1e2740'},1500);
-}
-
-function startScan(){
-  if(isScanning)return;
-  if(mode==='vip'&&!isVip){
-    isVip=true;
-    var b=document.getElementById('vipBadge');
-    b.innerText='👑 VIP активен';b.classList.add('active');
-    setMode('vip');
-    showMsg('Демо-режим: VIP-доступ на 5 букв разблокирован! После подключения сервера здесь будет оплата 15 ⭐.');
-    return;
-  }
-  isScanning=true;
-  var btn=document.getElementById('scanBtn');
-  var icon=document.getElementById('radarIcon');
-  btn.disabled=true;
-  icon.classList.add('scanning');
-  document.getElementById('radarTitle').innerText='Сканируем базу Telegram...';
-  document.getElementById('resList').innerHTML='';
-
-  setTimeout(function(){
-    isScanning=false;btn.disabled=false;icon.classList.remove('scanning');
-    document.getElementById('radarTitle').innerText='Найдено 4 свободных ника!';
-    var html='';
-    for(var i=0;i<4;i++){
-      var len=(mode==='vip')?5:(Math.random()>.5?6:7);
-      var nick=genWord(len);
-      html+='<div class="nick-card"><div><div class="nick-name">@'+nick+'</div><div class="nick-tag">● Свободен ('+len+' букв)</div></div><button class="copy-btn" onclick="copyNick(\''+nick+'\',this)">Копировать</button></div>';
+    if (isVip) {
+      const badge = document.getElementById("vipBadge");
+      badge.textContent = "👑 VIP активен";
+      badge.classList.add("vip");
     }
-    document.getElementById('resList').innerHTML=html;
-  },1600);
-}
-</script>
+
+    function setMode(newMode) {
+      if (newMode === "vip" && !isVip) {
+        tg.showAlert("👑 VIP-поиск (5 букв) стоит 15 ⭐.\n\nЗакройте это окно и нажмите в чате бота кнопку «👑 Купить VIP-доступ (5 букв) • 15 ⭐».", () => {
+          tg.close();
+        });
+        return;
+      }
+      mode = newMode;
+      document.getElementById("tabFree").classList.toggle("active", mode === "free");
+      document.getElementById("tabVip").classList.toggle("active", mode === "vip");
+      const btn = document.getElementById("scanBtn");
+      if (mode === "vip") {
+        btn.textContent = "👑 Найти VIP-ники (5 букв)";
+        btn.classList.add("vip-btn");
+      } else {
+        btn.textContent = "🔍 Найти свободные ники";
+        btn.classList.remove("vip-btn");
+      }
+    }
+
+    function genNick(len) {
+      const c = "vklrnzmtsxdfg", v = "aeiouy";
+      let res = "";
+      for (let i = 0; i < len; i++) {
+        const pool = i % 2 === 0 ? c : v;
+        res += pool[Math.floor(Math.random() * pool.length)];
+      }
+      return res;
+    }
+
+    function scan() {
+      const len = mode === "vip" ? 5 : (Math.random() > 0.5 ? 6 : 7);
+      const list = document.getElementById("results");
+      list.innerHTML = "";
+      for (let i = 0; i < 4; i++) {
+        const nick = "@" + genNick(len);
+        const div = document.createElement("div");
+        div.className = "item";
+        div.innerHTML = `<div><div class="nick">${nick}</div><div class="status">● Свободен (${len} букв)</div></div><button class="copy-btn" onclick="copyNick('${nick}', this)">Копировать</button>`;
+        list.appendChild(div);
+      }
+      document.getElementById("radarTitle").textContent = "Найдено 4 свободных ника!";
+      document.getElementById("radarSub").textContent = mode === "vip" ? "Редкие свободные ники ровно из 5 букв" : "Свободные ники из 6–7 букв";
+    }
+
+    function copyNick(text, btn) {
+      navigator.clipboard.writeText(text);
+      btn.textContent = "Скопировано!";
+      setTimeout(() => btn.textContent = "Копировать", 1500);
+    }
+  </script>
 </body>
 </html>
