@@ -2,151 +2,99 @@ import asyncio
 import logging
 import os
 import random
+import string
 import aiohttp
 from aiogram import Bot, Dispatcher, F, types
 from aiogram.filters import Command
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, LabeledPrice, PreCheckoutQuery, WebAppInfo
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, LabeledPrice
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 SPONSORS = []
-WEBAPP_URL = "https://" + "sisikovanatala-cmyk.github.io/index.html/"
+WEBAPP_URL = "https://github.io"
 
 logging.basicConfig(level=logging.INFO)
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
 vip_users = set()
 
-CONS = list("vklrnzmtsxdfg")
+CONS = list("vklrnzmtpxdfg")
 VOWS = list("aeiouy")
 
+
 def make_word(length: int) -> str:
-    return "".join(random.choice(CONS if i % 2 == 0 else VOWS) for i in range(length))
+  if length == 5:
+    # Для 5 символов добавляем цифру или '_', т.к. 5 чистых букв в Telegram занять нельзя
+    chars = string.ascii_lowercase + string.digits + "_"
+    while True:
+      first = random.choice(string.ascii_lowercase)
+      middle = "".join(random.choices(chars, k=3))
+      last = random.choice(string.ascii_lowercase + string.digits)
+      word = first + middle + last
+      if "__" not in word and not word.isalpha():
+        return word
+  return "".join(
+      random.choice(CONS if i % 2 == 0 else VOWS) for i in range(length)
+  )
+
 
 async def is_nick_free(session: aiohttp.ClientSession, nick: str) -> bool:
-    url = "https://" + f"t.me/{nick}"
-    try:
-        async with session.get(url, timeout=5) as resp:
-            text = await resp.text()
-            return "tgme_page_title" not in text
-    except Exception:
+  headers = {"User-Agent": "Mozilla/5.0"}
+  # 1. Проверяем сам Telegram
+  try:
+    async with session.get(
+        f"https://t.me{nick}", headers=headers, timeout=5
+    ) as resp:
+      text = await resp.text()
+      # Если есть кнопка перехода в чат/канал или описание профиля — ник занят
+      if (
+          "tgme_action_button_new" in text
+          or "tgme_page_extra" in text
+          or "tgme_page_description" in text
+      ):
         return False
+  except Exception:
+    return False
+
+  # 2. Проверяем аукцион Fragment (чтобы не выдавать платные/аукционные ники)
+  try:
+    async with session.get(
+        f"https://fragment.com{nick}", headers=headers, timeout=5
+    ) as frag_resp:
+      if frag_resp.status == 200:
+        frag_text = await frag_resp.text()
+        if (
+            "tm-section-header-status" in frag_text
+            or "icon-ton" in frag_text
+            or "tm-status-avail" in frag_text
+            or "tm-status-unavail" in frag_text
+        ):
+          return False
+      elif frag_resp.status != 404:
+        return False
+  except Exception:
+    return False
+
+  return True
+
 
 async def find_free_nicks(length: int, count: int = 4) -> list[str]:
-    found = []
-    async with aiohttp.ClientSession() as session:
-        for _ in range(30):
-            cand = make_word(length)
-            if cand not in found and await is_nick_free(session, cand):
-                found.append(cand)
-                if len(found) >= count:
-                    break
-    return found
+  found = []
+  async with aiohttp.ClientSession() as session:
+    for _ in range(45):
+      cand = make_word(length)
+      if cand not in found and await is_nick_free(session, cand):
+        found.append(cand)
+        if len(found) >= count:
+          break
+  return found
+
 
 async def check_subs(user_id: int) -> bool:
-    for sp in SPONSORS:
-        try:
-            member = await bot.get_chat_member(sp["username"], user_id)
-            if member.status in ("left", "kicked"):
-                return False
-        except Exception:
-            continue
-    return True
-
-def main_menu(user_id: int) -> InlineKeyboardMarkup:
-    is_vip = user_id in vip_users
-    url = f"{WEBAPP_URL}?vip={'1' if is_vip else '0'}"
-    buttons = [
-        [InlineKeyboardButton(text="📡 Открыть сканер NickRadar", web_app=WebAppInfo(url=url))],
-        [InlineKeyboardButton(text="🔍 Быстрый поиск в чате (6–7 букв)", callback_data="scan_free")],
-    ]
-    if is_vip:
-        buttons.append([InlineKeyboardButton(text="👑 VIP-поиск в чате (5 букв)", callback_data="scan_vip")])
-    else:
-        buttons.append([InlineKeyboardButton(text="👑 Купить VIP-доступ (5 букв) • 15 ⭐", callback_data="buy_vip")])
-    return InlineKeyboardMarkup(inline_keyboard=buttons)
-
-@dp.message(Command("start"))
-async def cmd_start(message: types.Message):
-    if SPONSORS and not await check_subs(message.from_user.id):
-        kb = [[InlineKeyboardButton(text=f"➕ {s['name']}", url=s["url"])] for s in SPONSORS]
-        kb.append([InlineKeyboardButton(text="✅ Проверить подписку", callback_data="check_sub")])
-        await message.answer(
-            "👋 Добро пожаловать в **NickRadar**!\n\nПодпишитесь на наших спонсоров, чтобы открыть поиск ников:",
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=kb),
-            parse_mode="Markdown",
-        )
-        return
-
-    await message.answer(
-        "📡 **NickRadar готов к работе!**\n\n• Обычный поиск (6–7 букв) — **Бесплатно**\n• VIP-поиск (5 букв) — **15 ⭐**",
-        reply_markup=main_menu(message.from_user.id),
-        parse_mode="Markdown",
-    )
-
-@dp.message(Command("terms"))
-async def cmd_terms(message: types.Message):
-    await message.answer("📜 **Условия:** Бот предоставляет сервис подбора свободных юзернеймов. Оплата VIP за Stars открывает поиск 5-буквенных ников и возврату после активации не подлежит.", parse_mode="Markdown")
-
-@dp.message(Command("paysupport"))
-async def cmd_paysupport(message: types.Message):
-    await message.answer("🛠 **Поддержка:** Если VIP-доступ не активировался после оплаты Stars, напишите нам в ответ на это сообщение.", parse_mode="Markdown")
-
-@dp.callback_query(F.data == "check_sub")
-async def cb_check_sub(call: types.CallbackQuery):
-    if await check_subs(call.from_user.id):
-        await call.message.edit_text("✅ Подписка подтверждена!", reply_markup=main_menu(call.from_user.id))
-    else:
-        await call.answer("❌ Вы подписались не на все каналы!", show_alert=True)
-
-@dp.callback_query(F.data == "scan_free")
-async def cb_scan_free(call: types.CallbackQuery):
-    await call.answer("Сканирую...")
-    msg = await call.message.answer("📡 Ищу свободные ники из 6–7 букв...")
-    nicks = await find_free_nicks(random.choice([6, 7]), count=4)
-    if nicks:
-        res = "\n".join([f"🟢 `@{n}`" for n in nicks])
-        await msg.edit_text(f"**Свободные юзернеймы:**\n\n{res}", parse_mode="Markdown")
-    else:
-        await msg.edit_text("Попробуйте ещё раз через пару секунд.")
-
-@dp.callback_query(F.data == "buy_vip")
-async def cb_buy_vip(call: types.CallbackQuery):
-    await call.answer()
-    await bot.send_invoice(
-        chat_id=call.from_user.id,
-        title="VIP-доступ NickRadar",
-        description="Поиск редких свободных юзернеймов из 5 букв.",
-        payload="vip_5_letters",
-        currency="XTR",
-        prices=[LabeledPrice(label="VIP-поиск (5 букв)", amount=15)],
-    )
-
-@dp.pre_checkout_query()
-async def pre_checkout(query: PreCheckoutQuery):
-    await query.answer(ok=True)
-
-@dp.message(F.successful_payment)
-async def on_paid(message: types.Message):
-    vip_users.add(message.from_user.id)
-    await message.answer("🎉 **Оплата 15 ⭐ прошла!** VIP-поиск 5 букв активирован.", reply_markup=main_menu(message.from_user.id), parse_mode="Markdown")
-
-@dp.callback_query(F.data == "scan_vip")
-async def cb_scan_vip(call: types.CallbackQuery):
-    if call.from_user.id not in vip_users:
-        await call.answer("Сначала активируйте VIP за 15 ⭐!", show_alert=True)
-        return
-    await call.answer("Ищу 5-буквенные ники...")
-    msg = await call.message.answer("👑 Сканирую редкие 5-буквенные ники...")
-    nicks = await find_free_nicks(5, count=4)
-    if nicks:
-        res = "\n".join([f"👑 `@{n}`" for n in nicks])
-        await msg.edit_text(f"**Свободные VIP-ники (5 букв):**\n\n{res}", parse_mode="Markdown")
-    else:
-        await msg.edit_text("Редкие ники сейчас заняты, нажмите поиск ещё раз!")
-
-async def main():
-    await dp.start_polling(bot)
-
-if __name__ == "__main__":
-    asyncio.run(main())
-    
+  for sp in SPONSORS:
+    try:
+      member = await bot.get_chat_member(sp["username"], user_id)
+      if member.status in ("left", "kicked"):
+        return False
+    except Exception:
+      continue
+  return True
