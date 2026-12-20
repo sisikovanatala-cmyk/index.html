@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>NickRadar</title>
+  <script src="https://telegram.org"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { background: #0d131f; color: #ffffff; padding: 16px; }
@@ -17,14 +18,18 @@
     .tab.vip-tab.active { border-color: #f59e0b; background: #292218; }
     .tab-title { font-weight: 700; font-size: 14px; margin-bottom: 4px; }
     .tab-sub { font-size: 12px; color: #94a3b8; }
-    .radar-box { background: #162032; border: 1px solid #26354d; border-radius: 18px; padding: 28px 16px; text-align: center; margin-bottom: 16px; }
-    .radar-circle { width: 84px; height: 84px; border-radius: 50%; border: 3px solid #38bdf8; margin: 0 auto 14px; display: flex; align-items: center; justify-content: center; font-size: 36px; box-shadow: 0 0 20px rgba(56, 189, 248, 0.25); }
+    .radar-box { background: #162032; border: 1px solid #26354d; border-radius: 18px; padding: 24px 16px; text-align: center; margin-bottom: 16px; }
+    .radar-circle { width: 80px; height: 80px; border-radius: 50%; border: 3px solid #38bdf8; margin: 0 auto 14px; display: flex; align-items: center; justify-content: center; font-size: 34px; box-shadow: 0 0 20px rgba(56, 189, 248, 0.25); transition: transform 0.3s; }
+    .radar-circle.spinning { animation: pulse 1s infinite alternate; border-color: #4ade80; }
+    @keyframes pulse { from { transform: scale(0.95); opacity: 0.8; } to { transform: scale(1.06); opacity: 1; } }
     .btn-main { width: 100%; padding: 15px; border: none; border-radius: 14px; font-size: 16px; font-weight: 700; cursor: pointer; background: #0284c7; color: #fff; margin-bottom: 16px; }
+    .btn-main:disabled { opacity: 0.6; cursor: not-allowed; }
     .btn-main.vip-btn { background: #f59e0b; color: #0f172a; }
-    .item { background: #162032; border: 1px solid #26354d; border-radius: 14px; padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .item { background: #162032; border: 1px solid #26354d; border-radius: 14px; padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; }
     .nick { font-size: 16px; font-weight: 700; }
     .status { font-size: 12px; color: #4ade80; margin-top: 2px; }
-    .copy-btn { background: #26354d; color: #e2e8f0; border: none; padding: 8px 14px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .actions { display: flex; gap: 6px; }
+    .copy-btn { background: #26354d; color: #e2e8f0; border: none; padding: 8px 12px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
   </style>
 </head>
 <body>
@@ -36,27 +41,33 @@
   <div class="tabs">
     <div id="tabFree" class="tab active" onclick="setMode('free')">
       <div class="tab-title">Обычный поиск</div>
-      <div class="tab-sub">6–7 букв • Бесплатно</div>
+      <div class="tab-sub">6–7 символов • Бесплатно</div>
     </div>
     <div id="tabVip" class="tab vip-tab" onclick="setMode('vip')">
       <div class="tab-title" style="color:#fbbf24;">👑 VIP-поиск</div>
-      <div class="tab-sub">5 букв • 15 ⭐</div>
+      <div class="tab-sub">5 символов • 25 ⭐</div>
     </div>
   </div>
 
   <div class="radar-box">
-    <div class="radar-circle">🛰️</div>
+    <div id="radarIcon" class="radar-circle">🛰️</div>
     <div id="radarTitle" style="font-size:18px;font-weight:700;margin-bottom:6px;">Готов к сканированию</div>
-    <div id="radarSub" style="font-size:13px;color:#94a3b8;">Нажмите кнопку ниже для поиска свободных ников</div>
+    <div id="radarSub" style="font-size:13px;color:#94a3b8;">Реальная онлайн-проверка базы Telegram и Fragment</div>
   </div>
 
   <button id="scanBtn" class="btn-main" onclick="scan()">🔍 Найти свободные ники</button>
   <div id="results"></div>
 
   <script>
+    if (window.Telegram && window.Telegram.WebApp) {
+      window.Telegram.WebApp.ready();
+      window.Telegram.WebApp.expand();
+    }
+
     const params = new URLSearchParams(window.location.search);
     const isVip = params.get("vip") === "1";
     let mode = "free";
+    let scanning = false;
 
     if (isVip) {
       const badge = document.getElementById("vipBadge");
@@ -65,8 +76,9 @@
     }
 
     function setMode(newMode) {
+      if (scanning) return;
       if (newMode === "vip" && !isVip) {
-        alert("👑 VIP-поиск (5 букв) стоит 15 ⭐.\n\nЗакройте это окно крестиком сверху и нажмите в чате бота кнопку «👑 Купить VIP-доступ (5 букв) • 15 ⭐».");
+        alert("👑 VIP-поиск (5 символов) стоит 25 ⭐.\n\nЗакройте это окно крестиком сверху и нажмите в чате бота кнопку «💎 Купить VIP».");
         return;
       }
       mode = newMode;
@@ -74,7 +86,7 @@
       document.getElementById("tabVip").classList.toggle("active", mode === "vip");
       const btn = document.getElementById("scanBtn");
       if (mode === "vip") {
-        btn.textContent = "👑 Найти VIP-ники (5 букв)";
+        btn.textContent = "👑 Найти VIP-ники (5 символов)";
         btn.classList.add("vip-btn");
       } else {
         btn.textContent = "🔍 Найти свободные ники";
@@ -83,28 +95,125 @@
     }
 
     function genNick(len) {
-      const c = "vklrnzmtsxdfg", v = "aeiouy";
+      const c = "vklrnzmtsxdfgqw", v = "aeiouy";
+      if (len === 5) {
+        const chars = "abcdefghijklmnopqrstuvwxyz0123456789_";
+        while (true) {
+          const first = "abcdefghijklmnopqrstuvwxyz"[Math.floor(Math.random() * 26)];
+          let mid = "";
+          for (let i = 0; i < 3; i++) mid += chars[Math.floor(Math.random() * chars.length)];
+          const last = "abcdefghijklmnopqrstuvwxyz0123456789"[Math.floor(Math.random() * 36)];
+          const w = first + mid + last;
+          if (!w.includes("__") && !/^[a-z]+$/.test(w)) return w;
+        }
+      }
       let res = "";
       for (let i = 0; i < len; i++) {
         const pool = i % 2 === 0 ? c : v;
         res += pool[Math.floor(Math.random() * pool.length)];
       }
+      if (Math.random() < 0.65) {
+        const pos = Math.floor(Math.random() * (len - 3)) + 2;
+        res = res.slice(0, pos) + "_" + res.slice(pos + 1);
+      }
       return res;
     }
 
-    function scan() {
-      const len = mode === "vip" ? 5 : (Math.random() > 0.5 ? 6 : 7);
-      const list = document.getElementById("results");
-      list.innerHTML = "";
-      for (let i = 0; i < 4; i++) {
-        const nick = "@" + genNick(len);
-        const div = document.createElement("div");
-        div.className = "item";
-        div.innerHTML = `<div><div class="nick">${nick}</div><div class="status">● Свободен (${len} букв)</div></div><button class="copy-btn" onclick="copyNick('${nick}', this)">Копировать</button>`;
-        list.appendChild(div);
+    async function fetchHtml(targetUrl) {
+      const proxyUrl = "https://allorigins.win" + encodeURIComponent(targetUrl);
+      const controller = new AbortController();
+      const id = setTimeout(() => controller.abort(), 5000);
+      try {
+        const resp = await fetch(proxyUrl, { signal: controller.signal });
+        clearTimeout(id);
+        if (!resp.ok) return null;
+        const data = await resp.json();
+        return data && data.contents ? data.contents : null;
+      } catch (e) {
+        clearTimeout(id);
+        return null;
       }
-      document.getElementById("radarTitle").textContent = "Найдено 4 свободных ника!";
-      document.getElementById("radarSub").textContent = mode === "vip" ? "Редкие свободные ники ровно из 5 букв" : "Свободные ники из 6–7 букв";
+    }
+
+    async function checkNickAvailable(nick) {
+      // 1. Проверка профиля в Telegram
+      const tgHtml = await fetchHtml("https://t.me" + nick);
+      if (!tgHtml) return false;
+      if (
+        tgHtml.includes("tgme_action_button_new") ||
+        tgHtml.includes("tgme_page_extra") ||
+        tgHtml.includes("tgme_page_description")
+      ) {
+        return false;
+      }
+
+      // 2. Проверка аукциона Fragment
+      const fragHtml = await fetchHtml("https://fragment.com" + nick);
+      if (fragHtml && (
+        fragHtml.includes("tm-section-header-status") ||
+        fragHtml.includes("icon-ton") ||
+        fragHtml.includes("tm-status-avail") ||
+        fragHtml.includes("tm-status-unavail")
+      )) {
+        return false;
+      }
+
+      return true;
+    }
+
+    async function scan() {
+      if (scanning) return;
+      scanning = true;
+      const btn = document.getElementById("scanBtn");
+      const icon = document.getElementById("radarIcon");
+      const title = document.getElementById("radarTitle");
+      const sub = document.getElementById("radarSub");
+      const list = document.getElementById("results");
+
+      btn.disabled = true;
+      icon.classList.add("spinning");
+      title.textContent = "Сканируем базу Telegram...";
+      sub.textContent = "Проверяем каждый ник на занятость и аукцион Fragment";
+      list.innerHTML = "";
+
+      const len = mode === "vip" ? 5 : (Math.random() > 0.5 ? 6 : 7);
+      const found = [];
+
+      for (let round = 0; round < 5 && found.length < 4; round++) {
+        const batch = [];
+        for (let i = 0; i < 6; i++) {
+          const cand = genNick(len);
+          if (!found.includes(cand) && !batch.includes(cand)) batch.push(cand);
+        }
+        const results = await Promise.all(batch.map(async (cand) => ({
+          cand,
+          ok: await checkNickAvailable(cand)
+        })));
+
+        for (const r of results) {
+          if (r.ok && !found.includes(r.cand)) {
+            found.push(r.cand);
+            const nick = "@" + r.cand;
+            const div = document.createElement("div");
+            div.className = "item";
+            div.innerHTML = `<div><div class="nick">${nick}</div><div class="status">● Свободен (${len} симв.)</div></div><div class="actions"><button class="copy-btn" onclick="copyNick('${nick}', this)">Копировать</button></div>`;
+            list.appendChild(div);
+            if (found.length >= 4) break;
+          }
+        }
+      }
+
+      icon.classList.remove("spinning");
+      btn.disabled = false;
+      scanning = false;
+
+      if (found.length > 0) {
+        title.textContent = `Найдено свободных: ${found.length}`;
+        sub.textContent = "Проверено в Telegram и Fragment — можно занимать!";
+      } else {
+        title.textContent = "Свободные варианты не найдены";
+        sub.textContent = "Попробуйте запустить сканирование еще раз";
+      }
     }
 
     function copyNick(text, btn) {
