@@ -3,6 +3,7 @@ import logging
 import os
 import random
 import string
+from urllib.parse import quote
 import aiohttp
 from aiogram import Bot, Dispatcher, F, types
 from aiogram.filters import Command
@@ -21,10 +22,8 @@ vip_users = {7308049934}  # <-- Впишите сюда ваш цифровой 
 CONS = list("vklrnzmtpxdfgqw")
 VOWS = list("aeiouy")
 
-
 def make_word(length: int) -> str:
   if length == 5:
-    # VIP: 5 символов с цифрой или '_' (гарантированно бывают свободными)
     chars = string.ascii_lowercase + string.digits + "_"
     while True:
       first = random.choice(string.ascii_lowercase)
@@ -33,65 +32,57 @@ def make_word(length: int) -> str:
       word = first + middle + last
       if "__" not in word and not word.isalpha():
         return word
-
-  # Обычный (6-7 символов): добавляем '_' или двойную букву в 50% случаев, чтобы находились быстро
   base = "".join(
       random.choice(CONS if i % 2 == 0 else VOWS) for i in range(length)
   )
-  if random.random() < 0.6:
+  if random.random() < 0.7:
     pos = random.randint(2, length - 2)
     base = base[:pos] + "_" + base[pos + 1 :]
   return base
 
+async def fetch_via_proxy(session: aiohttp.ClientSession, target_url: str):
+  proxy_url = (
+      f"https:{S}{S}api.allorigins.win{S}get?url={quote(target_url, safe='')}"
+  )
+  timeout = aiohttp.ClientTimeout(total=6)
+  try:
+    async with session.get(proxy_url, timeout=timeout) as resp:
+      if resp.status != 200:
+        return None
+      data = await resp.json()
+      return data.get("contents")
+  except Exception:
+    return None
 
 async def is_nick_free(session: aiohttp.ClientSession, nick: str) -> bool:
-  headers = {"User-Agent": "Mozilla/5.0"}
-  timeout = aiohttp.ClientTimeout(total=4)
-
-  # 1. Проверяем сам Telegram (t.me)
-  try:
-    async with session.get(
-        f"https:{S}{S}t.me{S}{nick}", headers=headers, timeout=timeout
-    ) as resp:
-      text = await resp.text()
-      if (
-          "tgme_action_button_new" in text
-          or "tgme_page_extra" in text
-          or "tgme_page_description" in text
-      ):
-        return False
-  except Exception:
+  tg_html = await fetch_via_proxy(session, f"https:{S}{S}t.me{S}{nick}")
+  if not tg_html:
+    return False
+  if (
+      "tgme_action_button_new" in tg_html
+      or "tgme_page_extra" in tg_html
+      or "tgme_page_description" in tg_html
+  ):
     return False
 
-  # 2. Проверяем Fragment (если доступен с сервера)
-  try:
-    async with session.get(
-        f"https:{S}{S}fragment.com{S}username{S}{nick}",
-        headers=headers,
-        timeout=timeout,
-    ) as frag_resp:
-      if frag_resp.status == 200:
-        frag_text = await frag_resp.text()
-        if (
-            "tm-section-header-status" in frag_text
-            or "icon-ton" in frag_text
-            or "tm-status-avail" in frag_text
-            or "tm-status-unavail" in frag_text
-        ):
-          return False
-  except Exception:
-    # Если Fragment недоступен с российского IP сервера, не блокируем выдачу
-    pass
+  frag_html = await fetch_via_proxy(
+      session, f"https:{S}{S}fragment.com{S}username{S}{nick}"
+  )
+  if frag_html and (
+      "tm-section-header-status" in frag_html
+      or "icon-ton" in frag_html
+      or "tm-status-avail" in frag_html
+      or "tm-status-unavail" in frag_html
+  ):
+    return False
 
   return True
-
 
 async def find_free_nicks(length: int, count: int = 4) -> list[str]:
   found = []
   async with aiohttp.ClientSession() as session:
-    # Проверяем пачками по 15 ников одновременно (всего до 90 вариантов за ~2 сек)
-    for _ in range(6):
-      candidates = list({make_word(length) for _ in range(15)})
+    for _ in range(5):
+      candidates = list({make_word(length) for _ in range(8)})
       results = await asyncio.gather(
           *(is_nick_free(session, c) for c in candidates)
       )
@@ -101,7 +92,6 @@ async def find_free_nicks(length: int, count: int = 4) -> list[str]:
           if len(found) >= count:
             return found
   return found
-
 
 async def check_subs(user_id: int) -> bool:
   for sp in SPONSORS:
@@ -113,7 +103,6 @@ async def check_subs(user_id: int) -> bool:
       continue
   return True
 
-
 def main_menu(is_vip: bool = False) -> InlineKeyboardMarkup:
   vip_btn = (
       InlineKeyboardButton(
@@ -124,6 +113,7 @@ def main_menu(is_vip: bool = False) -> InlineKeyboardMarkup:
           text="💎 Купить VIP (5-букв ники) — 25 ⭐️", callback_data="buy_vip"
       )
   )
+  app_url = f"{WEBAPP_URL}?vip=1" if is_vip else WEBAPP_URL
   return InlineKeyboardMarkup(
       inline_keyboard=[
           [
@@ -136,12 +126,11 @@ def main_menu(is_vip: bool = False) -> InlineKeyboardMarkup:
           [
               InlineKeyboardButton(
                   text="🌐 Открыть сканер NickRadar",
-                  web_app=types.WebAppInfo(url=WEBAPP_URL),
+                  web_app=types.WebAppInfo(url=app_url),
               )
           ],
       ]
   )
-
 
 @dp.message(Command("start"))
 async def cmd_start(message: types.Message):
@@ -168,7 +157,6 @@ async def cmd_start(message: types.Message):
       reply_markup=main_menu(is_vip),
   )
 
-
 @dp.callback_query(F.data == "check_sub")
 async def cb_check_sub(call: types.CallbackQuery):
   if await check_subs(call.from_user.id):
@@ -179,7 +167,6 @@ async def cb_check_sub(call: types.CallbackQuery):
     )
   else:
     await call.answer("❌ Вы подписались не на все каналы!", show_alert=True)
-
 
 @dp.callback_query(F.data == "find_free")
 async def cb_find_free(call: types.CallbackQuery):
@@ -204,7 +191,6 @@ async def cb_find_free(call: types.CallbackQuery):
       text, parse_mode="Markdown", reply_markup=main_menu(is_vip)
   )
 
-
 @dp.callback_query(F.data == "buy_vip")
 async def cb_buy_vip(call: types.CallbackQuery):
   await call.message.answer_invoice(
@@ -219,11 +205,9 @@ async def cb_buy_vip(call: types.CallbackQuery):
   )
   await call.answer()
 
-
 @dp.pre_checkout_query()
 async def pre_checkout(query: types.PreCheckoutQuery):
   await query.answer(ok=True)
-
 
 @dp.message(F.successful_payment)
 async def success_payment(message: types.Message):
@@ -234,7 +218,6 @@ async def success_payment(message: types.Message):
       parse_mode="Markdown",
       reply_markup=main_menu(True),
   )
-
 
 @dp.callback_query(F.data == "find_vip")
 async def cb_find_vip(call: types.CallbackQuery):
@@ -259,10 +242,8 @@ async def cb_find_vip(call: types.CallbackQuery):
       text, parse_mode="Markdown", reply_markup=main_menu(True)
   )
 
-
 async def main():
   await dp.start_polling(bot)
-
 
 if __name__ == "__main__":
   asyncio.run(main())
