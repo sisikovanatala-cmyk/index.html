@@ -4,7 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>NickRadar</title>
-  <script src="https://telegram.org"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { background: #0d131f; color: #ffffff; padding: 16px; }
@@ -28,7 +27,6 @@
     .item { background: #162032; border: 1px solid #26354d; border-radius: 14px; padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; }
     .nick { font-size: 16px; font-weight: 700; }
     .status { font-size: 12px; color: #4ade80; margin-top: 2px; }
-    .actions { display: flex; gap: 6px; }
     .copy-btn { background: #26354d; color: #e2e8f0; border: none; padding: 8px 12px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
   </style>
 </head>
@@ -52,18 +50,14 @@
   <div class="radar-box">
     <div id="radarIcon" class="radar-circle">🛰️</div>
     <div id="radarTitle" style="font-size:18px;font-weight:700;margin-bottom:6px;">Готов к сканированию</div>
-    <div id="radarSub" style="font-size:13px;color:#94a3b8;">Реальная онлайн-проверка базы Telegram и Fragment</div>
+    <div id="radarSub" style="font-size:13px;color:#94a3b8;">Онлайн-проверка базы Telegram и Fragment</div>
   </div>
 
   <button id="scanBtn" class="btn-main" onclick="scan()">🔍 Найти свободные ники</button>
   <div id="results"></div>
 
   <script>
-    if (window.Telegram && window.Telegram.WebApp) {
-      window.Telegram.WebApp.ready();
-      window.Telegram.WebApp.expand();
-    }
-
+    const SL = String.fromCharCode(47);
     const params = new URLSearchParams(window.location.search);
     const isVip = params.get("vip") === "1";
     let mode = "free";
@@ -112,7 +106,7 @@
         const pool = i % 2 === 0 ? c : v;
         res += pool[Math.floor(Math.random() * pool.length)];
       }
-      if (Math.random() < 0.65) {
+      if (Math.random() < 0.7) {
         const pos = Math.floor(Math.random() * (len - 3)) + 2;
         res = res.slice(0, pos) + "_" + res.slice(pos + 1);
       }
@@ -120,7 +114,7 @@
     }
 
     async function fetchHtml(targetUrl) {
-      const proxyUrl = "https://allorigins.win" + encodeURIComponent(targetUrl);
+      const proxyUrl = "https:" + SL + SL + "api.allorigins.win" + SL + "get?url=" + encodeURIComponent(targetUrl);
       const controller = new AbortController();
       const id = setTimeout(() => controller.abort(), 5000);
       try {
@@ -136,8 +130,8 @@
     }
 
     async function checkNickAvailable(nick) {
-      // 1. Проверка профиля в Telegram
-      const tgHtml = await fetchHtml("https://t.me" + nick);
+      const tgUrl = "https:" + SL + SL + "t.me" + SL + nick;
+      const tgHtml = await fetchHtml(tgUrl);
       if (!tgHtml) return false;
       if (
         tgHtml.includes("tgme_action_button_new") ||
@@ -147,8 +141,8 @@
         return false;
       }
 
-      // 2. Проверка аукциона Fragment
-      const fragHtml = await fetchHtml("https://fragment.com" + nick);
+      const fragUrl = "https:" + SL + SL + "fragment.com" + SL + "username" + SL + nick;
+      const fragHtml = await fetchHtml(fragUrl);
       if (fragHtml && (
         fragHtml.includes("tm-section-header-status") ||
         fragHtml.includes("icon-ton") ||
@@ -173,7 +167,7 @@
       btn.disabled = true;
       icon.classList.add("spinning");
       title.textContent = "Сканируем базу Telegram...";
-      sub.textContent = "Проверяем каждый ник на занятость и аукцион Fragment";
+      sub.textContent = "Проверяем каждый ник на занятость и Fragment";
       list.innerHTML = "";
 
       const len = mode === "vip" ? 5 : (Math.random() > 0.5 ? 6 : 7);
@@ -196,7 +190,7 @@
             const nick = "@" + r.cand;
             const div = document.createElement("div");
             div.className = "item";
-            div.innerHTML = `<div><div class="nick">${nick}</div><div class="status">● Свободен (${len} симв.)</div></div><div class="actions"><button class="copy-btn" onclick="copyNick('${nick}', this)">Копировать</button></div>`;
+            div.innerHTML = `<div><div class="nick">${nick}</div><div class="status">● Свободен (${len} симв.)</div></div><button class="copy-btn" onclick="copyNick('${nick}', this)">Копировать</button>`;
             list.appendChild(div);
             if (found.length >= 4) break;
           }
