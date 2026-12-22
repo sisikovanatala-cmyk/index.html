@@ -49,7 +49,7 @@ async def is_nick_free(session: aiohttp.ClientSession, nick: str) -> bool:
         async with session.get(frag_url, timeout=aiohttp.ClientTimeout(total=4)) as fresp:
             if fresp.status == 200:
                 fhtml = (await fresp.text()).lower()
-                if any(b in fhtml for b in ("on auction", "for sale", "sold", "place a bid", "buy now", "tm-section-auction")):
+                if "tm-status-avail" in fhtml or "tm-status-taken" in fhtml:
                     return False
         return True
     except Exception:
