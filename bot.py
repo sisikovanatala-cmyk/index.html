@@ -16,11 +16,10 @@ WEBAPP_URL = f"https:{S}{S}sisikovanatala-cmyk.github.io{S}index.html{S}"
 logging.basicConfig(level=logging.INFO)
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
-vip_users = {7308049934}
+vip_users = {730804993}
 
 CONS = list("vklrnzmtpxdfgqw")
 VOWS = list("aeiouy")
-
 
 def make_word(length: int) -> str:
     if length == 5:
@@ -35,7 +34,6 @@ def make_word(length: int) -> str:
         base = base[:pos] + "_" + base[pos + 1 :]
     return base
 
-
 async def is_nick_free(session: aiohttp.ClientSession, nick: str) -> bool:
     url = f"https:{S}{S}t.me{S}{nick}"
     try:
@@ -45,12 +43,13 @@ async def is_nick_free(session: aiohttp.ClientSession, nick: str) -> bool:
             if resp.status != 200:
                 return False
             html = await resp.text()
-            if "tgme_page_title" in html:
+            if "tgme_page_title" in html or "tgme_page_extra" in html:
+                return False
+            if "you can contact" not in html.lower():
                 return False
             return True
     except Exception:
         return False
-
 
 async def find_free_nicks(length: int, count: int = 4) -> list[str]:
     found = []
@@ -67,7 +66,6 @@ async def find_free_nicks(length: int, count: int = 4) -> list[str]:
                         return found
     return found
 
-
 async def check_subs(user_id: int) -> bool:
     for sp in SPONSORS:
         try:
@@ -77,7 +75,6 @@ async def check_subs(user_id: int) -> bool:
         except Exception:
             continue
     return True
-
 
 def main_menu(is_vip: bool = False) -> InlineKeyboardMarkup:
     vip_btn = (
@@ -108,7 +105,6 @@ def main_menu(is_vip: bool = False) -> InlineKeyboardMarkup:
         ]
     )
 
-
 @dp.message(Command("start"))
 async def cmd_start(message: types.Message):
     if not await check_subs(message.from_user.id):
@@ -133,7 +129,6 @@ async def cmd_start(message: types.Message):
         reply_markup=main_menu(is_vip),
     )
 
-
 @dp.callback_query(F.data == "check_sub")
 async def cb_check_sub(call: types.CallbackQuery):
     if await check_subs(call.from_user.id):
@@ -144,7 +139,6 @@ async def cb_check_sub(call: types.CallbackQuery):
         )
     else:
         await call.answer("❌ Вы подписались не на все каналы!", show_alert=True)
-
 
 @dp.callback_query(F.data == "find_free")
 async def cb_find_free(call: types.CallbackQuery):
@@ -164,7 +158,6 @@ async def cb_find_free(call: types.CallbackQuery):
         text, parse_mode="Markdown", reply_markup=main_menu(is_vip)
     )
 
-
 @dp.callback_query(F.data == "buy_vip")
 async def cb_buy_vip(call: types.CallbackQuery):
     await call.message.answer_invoice(
@@ -176,11 +169,9 @@ async def cb_buy_vip(call: types.CallbackQuery):
     )
     await call.answer()
 
-
 @dp.pre_checkout_query()
 async def pre_checkout_query(query: types.PreCheckoutQuery):
     await query.answer(ok=True)
-
 
 @dp.message(F.successful_payment)
 async def success_payment(message: types.Message):
@@ -190,7 +181,6 @@ async def success_payment(message: types.Message):
         parse_mode="Markdown",
         reply_markup=main_menu(True),
     )
-
 
 @dp.callback_query(F.data == "find_vip")
 async def cb_find_vip(call: types.CallbackQuery):
@@ -211,10 +201,8 @@ async def cb_find_vip(call: types.CallbackQuery):
         text, parse_mode="Markdown", reply_markup=main_menu(True)
     )
 
-
 async def main():
     await dp.start_polling(bot)
-
 
 if __name__ == "__main__":
     asyncio.run(main())
