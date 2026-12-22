@@ -9,7 +9,7 @@ WEBAPP_URL = f"https:{S}{S}sisikovanatala-cmyk.github.io{S}index.html{S}"
 REF_GOAL, COOLDOWN, ADMIN_IDS = 3, 10, {7308049934}
 logging.basicConfig(level=logging.INFO)
 bot, dp = Bot(token=BOT_TOKEN), Dispatcher()
-vip_users, known_users, paid_users, referrals, last_search = {7308649934}, {7308649934}, set(), {}, {}
+vip_users, known_users, paid_users, referrals, last_search = {7308049934}, {7308049934}, set(), {}, {}
 CONS, VOWS, HARD = list("bcdfghjklmnpqrstvwxz"), list("aeiouy"), set("qwxzy")
 
 def make_word(n: int) -> str:
