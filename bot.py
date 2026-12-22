@@ -14,49 +14,58 @@ bot, dp = Bot(token=BOT_TOKEN), Dispatcher()
 vip_users, known_users = {7308049934}, {7308049934}
 paid_users, referrals, last_search = set(), {}, {}
 
-CLEAN = list("bdfghklmnprstv")
-ALL = list("bdfghklmnprstvwyz")
-VOWS = list("aeiou")
+CONS = list("bcdfghjklmnpqrstvwxz")
+VOWS = list("aeiouy")
+HARD = set("qwxzy")
 
 def make_word(length: int) -> str:
     if length == 5:
-        r = random.random()
-        if r < 0.25:
-            c1, v1, c2 = random.choice(ALL), random.choice(VOWS), random.choice(ALL)
-            return f"{c1}{v1}{c2}{v1}{c1}"
-        w = [random.choice(CLEAN if i % 2 == 0 else VOWS) for i in range(5)]
-        if r < 0.70:
-            w[random.choice([0, 2, 4])] = random.choice(["w", "y", "z"])
-        return "".join(w)
-    b = "".join(random.choice(CLEAN if i % 2 == 0 else VOWS) for i in range(length))
+        while True:
+            if random.random() < 0.25:
+                c1, v1, c2 = random.choice(CONS), random.choice(VOWS), random.choice(CONS)
+                w = f"{c1}{v1}{c2}{v1}{c1}"
+            else:
+                w = "".join(random.choice(CONS if i % 2 == 0 else VOWS) for i in range(5))
+            if sum(1 for ch in w if ch in HARD) <= 2:
+                return w
+    b = "".join(random.choice(CONS if i % 2 == 0 else VOWS) for i in range(length))
     if random.random() < 0.75:
         p = random.randint(2, length - 2)
         b = b[:p] + "_" + b[p + 1 :]
     return b
 
-async def is_nick_free(session: aiohttp.ClientSession, nick: str) -> bool:
+async def check_tg(session: aiohttp.ClientSession, nick: str) -> bool:
     try:
-        async with session.get(f"https:{S}{S}t.me{S}{nick}", timeout=aiohttp.ClientTimeout(total=4)) as r:
+        async with session.get(f"https:{S}{S}t.me{S}{nick}", timeout=aiohttp.ClientTimeout(total=2)) as r:
             if r.status != 200:
                 return False
             h = (await r.text()).lower()
-            if "tgme_page_title" in h or "tgme_page_extra" in h or "you can contact" not in h:
+            return "tgme_page_title" not in h and "tgme_page_extra" not in h and "you can contact" in h
+    except Exception:
+        return False
+
+async def check_frag(session: aiohttp.ClientSession, nick: str) -> bool:
+    try:
+        async with session.get(f"https:{S}{S}fragment.com{S}username{S}{nick}", timeout=aiohttp.ClientTimeout(total=3)) as r:
+            if r.status != 200:
                 return False
-        async with session.get(f"https:{S}{S}fragment.com{S}username{S}{nick}", timeout=aiohttp.ClientTimeout(total=4)) as fr:
-            if fr.status != 200:
-                return False
-            fh = (await fr.text()).lower()
-            return "unavailable" in fh and not any(x in fh for x in ("on auction", "for sale", "sold", "place a bid", "buy now"))
+            h = (await r.text()).lower()
+            return "tm-status-unavail" in h or "unavailable" in h
     except Exception:
         return False
 
 async def find_free_nicks(length: int, count: int = 4) -> list[str]:
     found = []
-    async with aiohttp.ClientSession(headers={"User-Agent": "Mozilla/5.0"}) as session:
-        for _ in range(40):
-            cands = list({make_word(length) for _ in range(15)})
-            res = await asyncio.gather(*(is_nick_free(session, c) for c in cands))
-            for c, ok in zip(cands, res):
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+    async with aiohttp.ClientSession(headers=headers) as session:
+        for _ in range(15):
+            cands = list({make_word(length) for _ in range(25)})
+            tg_res = await asyncio.gather(*(check_tg(session, c) for c in cands))
+            tg_ok = [c for c, ok in zip(cands, tg_res) if ok and c not in found]
+            if not tg_ok:
+                continue
+            frag_res = await asyncio.gather(*(check_frag(session, c) for c in tg_ok))
+            for c, ok in zip(tg_ok, frag_res):
                 if ok and c not in found:
                     found.append(c)
                     if len(found) >= count:
@@ -160,8 +169,8 @@ async def cb_vip(c: types.CallbackQuery):
         return await c.answer("❌ Нет VIP!", show_alert=True)
     if (w := check_cd(c.from_user.id)) > 0:
         return await c.answer(f"⏳ Подождите {w} сек.!", show_alert=True)
-    await c.message.edit_text(f"{DM} Ищу 5-буквенные ники (без аукциона)...")
-    nicks = await find_free_nicks(5, 5)
+    await c.message.edit_text(f"{DM} Ищу свободные 5-буквенные ники...")
+    nicks = await find_free_nicks(5, 4)
     if not nicks:
         return await c.message.edit_text("😔 Сейчас нет свободных, нажмите ещё раз!", reply_markup=menu(True))
     await c.message.edit_text(f"{DM} **Свободные 5-буквенные:**\n\n" + "\n".join(f"- {BT}{AT}{n}{BT}" for n in nicks), parse_mode="Markdown", reply_markup=menu(True))
