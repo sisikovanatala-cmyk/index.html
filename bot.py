@@ -29,7 +29,7 @@ def make_word(length: int) -> str:
         if mode < 0.25:
             c1, v1, c2 = random.choice(ALL_CONS), random.choice(VOWS), random.choice(ALL_CONS)
             return f"{c1}{v1}{c2}{v1}{c1}"
-        elif mode < 0.65:
+        elif mode < 0.70:
             word = [random.choice(CLEAN_CONS if i % 2 == 0 else VOWS) for i in range(5)]
             pos = random.choice([0, 2, 4])
             word[pos] = random.choice(["w", "y", "z"])
@@ -43,9 +43,10 @@ def make_word(length: int) -> str:
     return base
 
 async def is_nick_free(session: aiohttp.ClientSession, nick: str) -> bool:
-    url = f"https:{S}{S}t.me{S}{nick}"
+    tg_url = f"https:{S}{S}t.me{S}{nick}"
+    frag_url = f"https:{S}{S}fragment.com{S}username{S}{nick}"
     try:
-        async with session.get(url, timeout=aiohttp.ClientTimeout(total=4)) as resp:
+        async with session.get(tg_url, timeout=aiohttp.ClientTimeout(total=4)) as resp:
             if resp.status != 200:
                 return False
             html = await resp.text()
@@ -53,15 +54,25 @@ async def is_nick_free(session: aiohttp.ClientSession, nick: str) -> bool:
                 return False
             if "you can contact" not in html.lower():
                 return False
+
+        async with session.get(frag_url, timeout=aiohttp.ClientTimeout(total=4)) as fresp:
+            if fresp.status != 200:
+                return False
+            fhtml = (await fresp.text()).lower()
+            if "unavailable" not in fhtml:
+                return False
+            if any(w in fhtml for w in ("on auction", "for sale", "sold", "place a bid", "buy now")):
+                return False
             return True
     except Exception:
         return False
 
 async def find_free_nicks(length: int, count: int = 4) -> list[str]:
     found = []
-    async with aiohttp.ClientSession() as session:
-        for _ in range(35):
-            candidates = list({make_word(length) for _ in range(20)})
+    headers = {"User-Agent": "Mozilla/5.0"}
+    async with aiohttp.ClientSession(headers=headers) as session:
+        for _ in range(40):
+            candidates = list({make_word(length) for _ in range(15)})
             results = await asyncio.gather(*(is_nick_free(session, c) for c in candidates))
             for cand, ok in zip(candidates, results):
                 if ok and cand not in found:
@@ -190,16 +201,8 @@ async def cb_find_vip(call: types.CallbackQuery):
     if w > 0:
         await call.answer(f"⏳ Подождите {w} сек.!", show_alert=True)
         return
-    await call.message.edit_text("💎 Сканирую редкие 5-буквенные ники...")
-    nicks = await find_free_nicks(5, count=6)
+    await call.message.edit_text("💎 Сканирую редкие 5-буквенные ники (отсеиваю аукцион)...")
+    nicks = await find_free_nicks(5, count=5)
     if not nicks:
         await call.message.edit_text("😔 Сейчас свободных 5-буквенных не попалось, нажмите поиск ещё раз!", reply_markup=main_menu(True))
         return
-    txt = "💎 **Свободные 5-буквенные ники:**\n\n" + "\n".join(f"• `@{n}`" for n in nicks) + "\n\nНажмите на ник, чтобы скопировать."
-    await call.message.edit_text(txt, parse_mode="Markdown", reply_markup=main_menu(True))
-
-async def main():
-    await dp.start_polling(bot)
-
-if __name__ == "__main__":
-    asyncio.run(main())
