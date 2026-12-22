@@ -6,7 +6,7 @@ from aiogram.types import InlineKeyboardButton as Btn, InlineKeyboardMarkup as K
 BOT_TOKEN, SPONSORS = os.getenv("BOT_TOKEN", ""), []
 S, BT, DM = chr(47), chr(96), chr(128142)
 WEBAPP_URL = f"https:{S}{S}sisikovanatala-cmyk.github.io{S}index.html{S}"
-REF_GOAL, COOLDOWN, ADMIN_IDS = 3, 10, {7308649934}
+REF_GOAL, COOLDOWN, ADMIN_IDS = 3, 10, {7308049934}
 logging.basicConfig(level=logging.INFO)
 bot, dp = Bot(token=BOT_TOKEN), Dispatcher()
 vip_users, known_users, paid_users, referrals, last_search = {7308649934}, {7308649934}, set(), {}, {}
