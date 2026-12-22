@@ -19,7 +19,7 @@ paid_users: set[int] = set()
 referrals: dict[int, set[int]] = {}
 last_search: dict[int, float] = {}
 
-CONS, VOWS = list("klmnprstvdg"), list("aeio")
+CONS, VOWS = list("bdfghklmnprstv"), list("aeiou")
 
 def make_word(length: int) -> str:
     if length == 5:
@@ -48,8 +48,8 @@ async def is_nick_free(session: aiohttp.ClientSession, nick: str) -> bool:
 async def find_free_nicks(length: int, count: int = 4) -> list[str]:
     found = []
     async with aiohttp.ClientSession() as session:
-        for _ in range(15):
-            candidates = list({make_word(length) for _ in range(10)})
+        for _ in range(45):
+            candidates = list({make_word(length) for _ in range(15)})
             results = await asyncio.gather(*(is_nick_free(session, c) for c in candidates))
             for cand, ok in zip(candidates, results):
                 if ok and cand not in found:
