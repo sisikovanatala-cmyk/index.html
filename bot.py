@@ -19,7 +19,7 @@ paid_users: set[int] = set()
 referrals: dict[int, set[int]] = {}
 last_search: dict[int, float] = {}
 
-CONS, VOWS = list("vklrnzmtpxdfgqw"), list("aeiouy")
+CONS, VOWS = list("klmnprstvdg"), list("aeio")
 
 def make_word(length: int) -> str:
     if length == 5:
@@ -79,11 +79,11 @@ def check_cooldown(user_id: int) -> int:
     return 0
 
 def main_menu(is_vip: bool = False) -> InlineKeyboardMarkup:
-    vip_btn = InlineKeyboardButton(text="💎 VIP: Найти 5-букв (Активно)", callback_data="find_vip") if is_vip else InlineKeyboardButton(text="💎 Купить VIP (5-букв ники) - 25 ⭐", callback_data="buy_vip")
+    vip_btn = InlineKeyboardButton(text="💎 VIP: Найти 5-букв (Активно)", callback_data="find_vip") if is_vip else InlineKeyboardButton(text="💎 VIP: Найти 5-букв (15 ⭐)", callback_data="buy_vip")
     app_url = f"{WEBAPP_URL}?vip=1" if is_vip else WEBAPP_URL
     rows = [[InlineKeyboardButton(text="🔍 Найти свободный ник (6-7 букв)", callback_data="find_free")], [vip_btn]]
     if not is_vip:
-        rows.append([InlineKeyboardButton(text=f"👥 Пригласить {REF_GOAL} друзей (VIP бесплатно)", callback_data="ref_info")])
+        rows.append([InlineKeyboardButton(text=f"🎁 Пригласить {REF_GOAL} друзей (VIP бесплатно)", callback_data="ref_info")])
     rows.append([InlineKeyboardButton(text="🌐 Открыть сканер NickRadar", web_app=types.WebAppInfo(url=app_url))])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -92,7 +92,7 @@ async def cmd_stats(message: types.Message):
     if message.from_user.id not in ADMIN_IDS:
         return
     total_refs = sum(len(v) for v in referrals.values())
-    await message.answer(f"📊 **Статистика NickRadar:**\n\n👤 Всего запустили: **{len(known_users)}**\n💎 С VIP: **{len(vip_users)}**\n⭐ Купили за Stars: **{len(paid_users)}**\n🔗 По ссылкам друзей: **{total_refs}**", parse_mode="Markdown")
+    await message.answer(f"📊 **Статистика NickRadar:**\n\n👥 Всего запустили бота: **{len(known_users)}**\n💎 С VIP: **{len(vip_users)}**\n⭐ Купили за звезды: **{len(paid_users)}**\n🤝 По рефералке: **{total_refs}**", parse_mode="Markdown")
 
 @dp.message(CommandStart())
 async def cmd_start(message: types.Message):
@@ -107,7 +107,7 @@ async def cmd_start(message: types.Message):
             if len(s) >= REF_GOAL and inv not in vip_users:
                 vip_users.add(inv)
                 try:
-                    await bot.send_message(inv, f"🎉 **{REF_GOAL} друзей запустили бота!** VIP активирован бесплатно!", parse_mode="Markdown", reply_markup=main_menu(True))
+                    await bot.send_message(inv, f"🎉 **{REF_GOAL} друзей запустили бота!** VIP активирован бесплатно!", parse_mode="Markdown")
                 except Exception:
                     pass
             elif inv not in vip_users:
@@ -116,10 +116,10 @@ async def cmd_start(message: types.Message):
                 except Exception:
                     pass
     if not await check_subs(uid):
-        kb = [[InlineKeyboardButton(text=sp["title"], url=sp["url"])] for sp in SPONSORS] + [[InlineKeyboardButton(text="✅ Я подписался", callback_data="check_sub")]]
+        kb = [[InlineKeyboardButton(text=sp["title"], url=sp["url"])] for sp in SPONSORS] + [[InlineKeyboardButton(text="✅ Проверить подписку", callback_data="check_sub")]]
         await message.answer("📢 Подпишитесь на каналы спонсоров:", reply_markup=InlineKeyboardMarkup(inline_keyboard=kb))
         return
-    await message.answer("📡 **NickRadar** — поиск свободных юзернеймов в Telegram!\n\nВыберите действие ниже:", parse_mode="Markdown", reply_markup=main_menu(uid in vip_users))
+    await message.answer("👋 **NickRadar** — поиск свободных юзернеймов в Telegram!\n\nВыберите действие ниже:", parse_mode="Markdown", reply_markup=main_menu(uid in vip_users))
 
 @dp.callback_query(F.data == "ref_info")
 async def cb_ref_info(call: types.CallbackQuery):
@@ -127,7 +127,11 @@ async def cb_ref_info(call: types.CallbackQuery):
     me = await bot.get_me()
     link = f"https:{S}{S}t.me{S}{me.username}?start={uid}"
     cnt = len(referrals.get(uid, set()))
-    await call.message.edit_text(f"👥 **VIP бесплатно за друзей!**\n\nПригласи **{REF_GOAL} друзей** по ссылке:\n`{link}`\n\n📊 Прогресс: **{cnt} из {REF_GOAL}**", parse_mode="Markdown", reply_markup=main_menu(uid in vip_users))
+    await call.message.edit_text(f"🎁 **VIP бесплатно за друзей!**\n\nПригласи **{REF_GOAL} друзей** по ссылке:\n`{link}`\n\nПриглашено: **{cnt} из {REF_GOAL}**", parse_mode="Markdown", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Назад", callback_data="back_main")]]))
+
+@dp.callback_query(F.data == "back_main")
+async def cb_back_main(call: types.CallbackQuery):
+    await call.message.edit_text("👋 **NickRadar** — поиск свободных юзернеймов в Telegram!\n\nВыберите действие ниже:", parse_mode="Markdown", reply_markup=main_menu(call.from_user.id in vip_users))
 
 @dp.callback_query(F.data == "check_sub")
 async def cb_check_sub(call: types.CallbackQuery):
@@ -142,14 +146,14 @@ async def cb_find_free(call: types.CallbackQuery):
     if w > 0:
         await call.answer(f"⏳ Подождите {w} сек.!", show_alert=True)
         return
-    await call.message.edit_text("🔎 Сканирую базу Telegram (6-7 символов)...")
+    await call.message.edit_text("🔍 Сканирую базу Telegram (6-7 символов)...")
     nicks = await find_free_nicks(random.choice([6, 7]), count=4)
-    txt = "✨ **Найдены свободные ники:**\n\n" + "\n".join(f"• `@{n}`" for n in nicks) + "\n\nНажмите на ник, чтобы скопировать." if nicks else "😕 Не удалось быстро найти ники. Нажмите еще раз!"
+    txt = "✨ **Найдены свободные ники:**\n\n" + "\n".join(f"• `@{n}`" for n in nicks) + "\n\nНажмите на ник, чтобы скопировать."
     await call.message.edit_text(txt, parse_mode="Markdown", reply_markup=main_menu(call.from_user.id in vip_users))
 
 @dp.callback_query(F.data == "buy_vip")
 async def cb_buy_vip(call: types.CallbackQuery):
-    await call.message.answer_invoice(title="💎 VIP доступ NickRadar", description="Поиск коротких 5-буквенных юзернеймов", payload="vip_access", currency="XTR", prices=[LabeledPrice(label="VIP доступ", amount=25)])
+    await call.message.answer_invoice(title="💎 VIP доступ NickRadar", description="Поиск коротких 5-буквенных юзернеймов", payload="vip_access", currency="XTR", prices=[LabeledPrice(label="VIP доступ", amount=15)])
     await call.answer()
 
 @dp.pre_checkout_query()
@@ -160,7 +164,7 @@ async def pre_checkout_query(q: types.PreCheckoutQuery):
 async def success_payment(msg: types.Message):
     vip_users.add(msg.from_user.id)
     paid_users.add(msg.from_user.id)
-    await msg.answer("🎉 **Оплата прошла успешно! VIP активирован.**", parse_mode="Markdown", reply_markup=main_menu(True))
+    await msg.answer("🎉 **Оплата прошла успешно!** VIP активирован ✨", parse_mode="Markdown", reply_markup=main_menu(True))
 
 @dp.callback_query(F.data == "find_vip")
 async def cb_find_vip(call: types.CallbackQuery):
@@ -173,7 +177,7 @@ async def cb_find_vip(call: types.CallbackQuery):
         return
     await call.message.edit_text("💎 Сканирую редкие 5-буквенные ники...")
     nicks = await find_free_nicks(5, count=6)
-    txt = "💎 **Свободные 5-буквенные ники:**\n\n" + "\n".join(f"• `@{n}`" for n in nicks) + "\n\nНажмите на ник, чтобы скопировать." if nicks else "😕 Свободные варианты в этой пачке заняты. Нажмите поиск еще раз!"
+    txt = "💎 **Свободные 5-буквенные ники:**\n\n" + "\n".join(f"• `@{n}`" for n in nicks) + "\n\nНажмите на ник, чтобы скопировать."
     await call.message.edit_text(txt, parse_mode="Markdown", reply_markup=main_menu(True))
 
 async def main():
