@@ -33,19 +33,13 @@ async def chk_nick(s: aiohttp.ClientSession, nick: str, strict: bool) -> bool:
                 if r.status != 200: return False
                 h = (await r.text()).lower()
                 if "tm-status-avail" in h or "tm-status-taken" in h or "place a bid" in h or "buy now" in h: return False
-            await asyncio.sleep(0.2)
-            async with s.get(f"https:{S}{S}t.me{S}{nick}", timeout=aiohttp.ClientTimeout(total=6)) as r2:
-                if r2.status != 200: return False
-                h2 = (await r2.text()).lower()
-                if "tgme_page_title" in h2 or "tgme_page_photo" in h2 or "tgme_page_extra" in h2: return False
         except Exception: return False
     return True
 
 async def find_nicks(length: int, strict: bool = False) -> list[str]:
     found = []
-    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
-    async with aiohttp.ClientSession(headers=headers) as s:
-        for _ in range(20 if strict else 8):
+    async with aiohttp.ClientSession(headers={"User-Agent": "Mozilla/5.0"}) as s:
+        for _ in range(15 if strict else 8):
             cands = list({make_word(length) for _ in range(10)})
             res = await asyncio.gather(*(chk_nick(s, c, strict) for c in cands))
             for c, ok in zip(cands, res):
@@ -99,7 +93,7 @@ async def cb_search(c: types.CallbackQuery):
     if c.data != "find_free" and c.from_user.id not in vip_users: return await c.answer("❌ Нет VIP!", show_alert=True)
     if (w := check_cd(c.from_user.id)) > 0: return await c.answer(f"⏳ Подождите {w} сек.!", show_alert=True)
     strict, is_free = c.data == "find_vip_strict", c.data == "find_free"
-    await c.message.edit_text("🛡 Идёт сильная проверка 5-букв (без аукционов и профилей)..." if strict else ("🔍 Сканирую базу (6-7 букв)..." if is_free else "⚡ Ищу 5-буквенные ники..."))
+    await c.message.edit_text("🛡 Идёт сильная проверка 5-букв (без аукционов)..." if strict else ("🔍 Сканирую базу (6-7 букв)..." if is_free else "⚡ Ищу 5-буквенные ники..."))
     if not (nicks := await find_nicks(random.choice([6, 7]) if is_free else 5, strict)):
         return await c.message.edit_text("😔 Ничего не нашлось, нажмите ещё раз!", reply_markup=menu(c.from_user.id in vip_users))
     await c.message.edit_text(f"✨ **Свободные ники:**\n\n" + "\n".join(f"- {BT}{n}{BT}" for n in nicks), parse_mode="Markdown", reply_markup=menu(c.from_user.id in vip_users))
