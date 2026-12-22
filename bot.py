@@ -6,6 +6,7 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, LabeledPri
 BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 SPONSORS = []
 S = chr(47)
+BT = chr(96)
 WEBAPP_URL = f"https:{S}{S}sisikovanatala-cmyk.github.io{S}index.html{S}"
 REF_GOAL, COOLDOWN, ADMIN_IDS = 3, 10, {7308049934}
 
@@ -150,7 +151,7 @@ async def cb_ref_info(call: types.CallbackQuery):
     me = await bot.get_me()
     link = f"https:{S}{S}t.me{S}{me.username}?start={uid}"
     cnt = len(referrals.get(uid, set()))
-    await call.message.edit_text(f"🎁 **VIP бесплатно за друзей!**\n\nПригласи **{REF_GOAL} друзей** по ссылке:\n`{link}`\n\nПриглашено: **{cnt} из {REF_GOAL}**", parse_mode="Markdown", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Назад", callback_data="back_main")]]))
+    await call.message.edit_text(f"🎁 **VIP бесплатно за друзей!**\n\nПригласи **{REF_GOAL} друзей** по ссылке:\n{BT}{link}{BT}\n\nПриглашено: **{cnt} из {REF_GOAL}**", parse_mode="Markdown", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Назад", callback_data="back_main")]]))
 
 @dp.callback_query(F.data == "back_main")
 async def cb_back_main(call: types.CallbackQuery):
@@ -174,7 +175,7 @@ async def cb_find_free(call: types.CallbackQuery):
     if not nicks:
         await call.message.edit_text("😔 Ничего не нашлось, попробуйте нажать ещё раз!", reply_markup=main_menu(call.from_user.id in vip_users))
         return
-    txt = "✨ **Найдены свободные ники:**\n\n" + "\n".join(f"• `@{n}`" for n in nicks) + "\n\nНажмите на ник, чтобы скопировать."
+    txt = "✨ **Найдены свободные ники:**\n\n" + "\n".join(f"• {BT}@{n}{BT}" for n in nicks) + "\n\nНажмите на ник, чтобы скопировать."
     await call.message.edit_text(txt, parse_mode="Markdown", reply_markup=main_menu(call.from_user.id in vip_users))
 
 @dp.callback_query(F.data == "buy_vip")
