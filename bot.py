@@ -8,7 +8,7 @@ from aiogram import Bot, Dispatcher, F, types
 from aiogram.filters import Command
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, LabeledPrice
 
-BOT_TOKEN = os.getenv("BOT_TOKEN", "")
+BOT_TOKEN = os.getenv("BOT_TOKEN ", "")
 SPONSORS = []
 S = chr(47)
 WEBAPP_URL = f"https:{S}{S}sisikovanatala-cmyk.github.io{S}index.html{S}"
@@ -124,7 +124,7 @@ async def cmd_start(message: types.Message):
         return
     is_vip = message.from_user.id in vip_users
     await message.answer(
-        "📡 **NickRadar** — поиск свободных юзернеймов в Telegram!\n\nВыберите действие ниже:",
+        f"📡 **NickRadar** — поиск свободных юзернеймов в Telegram!\n\n🆔 Твой ID: `{message.from_user.id}`\n\nВыберите действие ниже:",
         parse_mode="Markdown",
         reply_markup=main_menu(is_vip),
     )
