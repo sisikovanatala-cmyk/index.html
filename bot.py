@@ -16,7 +16,7 @@ WEBAPP_URL = f"https:{S}{S}sisikovanatala-cmyk.github.io{S}index.html{S}"
 logging.basicConfig(level=logging.INFO)
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
-vip_users = {730804993}
+vip_users = {7308049934}
 
 CONS = list("vklrnzmtpxdfgqw")
 VOWS = list("aeiouy")
