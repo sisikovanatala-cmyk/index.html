@@ -19,12 +19,24 @@ paid_users: set[int] = set()
 referrals: dict[int, set[int]] = {}
 last_search: dict[int, float] = {}
 
-CONS, VOWS = list("bdfghklmnprstv"), list("aeiou")
+CLEAN_CONS = list("bdfghklmnprstv")
+ALL_CONS = list("bdfghklmnprstvwyz")
+VOWS = list("aeiou")
 
 def make_word(length: int) -> str:
     if length == 5:
-        return "".join(random.choice(CONS if i % 2 == 0 else VOWS) for i in range(5))
-    base = "".join(random.choice(CONS if i % 2 == 0 else VOWS) for i in range(length))
+        mode = random.random()
+        if mode < 0.25:
+            c1, v1, c2 = random.choice(ALL_CONS), random.choice(VOWS), random.choice(ALL_CONS)
+            return f"{c1}{v1}{c2}{v1}{c1}"
+        elif mode < 0.65:
+            word = [random.choice(CLEAN_CONS if i % 2 == 0 else VOWS) for i in range(5)]
+            pos = random.choice([0, 2, 4])
+            word[pos] = random.choice(["w", "y", "z"])
+            return "".join(word)
+        else:
+            return "".join(random.choice(CLEAN_CONS if i % 2 == 0 else VOWS) for i in range(5))
+    base = "".join(random.choice(CLEAN_CONS if i % 2 == 0 else VOWS) for i in range(length))
     if random.random() < 0.75:
         pos = random.randint(2, length - 2)
         base = base[:pos] + "_" + base[pos + 1 :]
@@ -48,8 +60,8 @@ async def is_nick_free(session: aiohttp.ClientSession, nick: str) -> bool:
 async def find_free_nicks(length: int, count: int = 4) -> list[str]:
     found = []
     async with aiohttp.ClientSession() as session:
-        for _ in range(45):
-            candidates = list({make_word(length) for _ in range(15)})
+        for _ in range(35):
+            candidates = list({make_word(length) for _ in range(20)})
             results = await asyncio.gather(*(is_nick_free(session, c) for c in candidates))
             for cand, ok in zip(candidates, results):
                 if ok and cand not in found:
@@ -148,6 +160,9 @@ async def cb_find_free(call: types.CallbackQuery):
         return
     await call.message.edit_text("🔍 Сканирую базу Telegram (6-7 символов)...")
     nicks = await find_free_nicks(random.choice([6, 7]), count=4)
+    if not nicks:
+        await call.message.edit_text("😔 Ничего не нашлось, попробуйте нажать ещё раз!", reply_markup=main_menu(call.from_user.id in vip_users))
+        return
     txt = "✨ **Найдены свободные ники:**\n\n" + "\n".join(f"• `@{n}`" for n in nicks) + "\n\nНажмите на ник, чтобы скопировать."
     await call.message.edit_text(txt, parse_mode="Markdown", reply_markup=main_menu(call.from_user.id in vip_users))
 
@@ -177,6 +192,9 @@ async def cb_find_vip(call: types.CallbackQuery):
         return
     await call.message.edit_text("💎 Сканирую редкие 5-буквенные ники...")
     nicks = await find_free_nicks(5, count=6)
+    if not nicks:
+        await call.message.edit_text("😔 Сейчас свободных 5-буквенных не попалось, нажмите поиск ещё раз!", reply_markup=main_menu(True))
+        return
     txt = "💎 **Свободные 5-буквенные ники:**\n\n" + "\n".join(f"• `@{n}`" for n in nicks) + "\n\nНажмите на ник, чтобы скопировать."
     await call.message.edit_text(txt, parse_mode="Markdown", reply_markup=main_menu(True))
 
