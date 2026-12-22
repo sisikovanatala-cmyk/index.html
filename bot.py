@@ -2,6 +2,7 @@ import asyncio
 import logging
 import os
 import random
+import time
 import aiohttp
 from aiogram import Bot, Dispatcher, F, types
 from aiogram.filters import Command, CommandStart
@@ -12,6 +13,7 @@ SPONSORS = []
 S = chr(47)
 WEBAPP_URL = f"https:{S}{S}sisikovanatala-cmyk.github.io{S}index.html{S}"
 REF_GOAL = 3
+COOLDOWN = 10
 ADMIN_IDS = {7308049934}
 
 logging.basicConfig(level=logging.INFO)
@@ -22,6 +24,7 @@ vip_users = {7308049934}
 known_users = {7308049934}
 paid_users: set[int] = set()
 referrals: dict[int, set[int]] = {}
+last_search: dict[int, float] = {}
 
 CONS = list("vklrnzmtpxdfgqw")
 VOWS = list("aeiouy")
@@ -80,6 +83,16 @@ async def check_subs(user_id: int) -> bool:
         except Exception:
             continue
     return True
+
+def check_cooldown(user_id: int) -> int:
+    if user_id in ADMIN_IDS:
+        return 0
+    now = time.time()
+    passed = now - last_search.get(user_id, 0)
+    if passed < COOLDOWN:
+        return int(COOLDOWN - passed) + 1
+    last_search[user_id] = now
+    return 0
 
 def main_menu(is_vip: bool = False) -> InlineKeyboardMarkup:
     vip_btn = (
@@ -218,6 +231,13 @@ async def cb_check_sub(call: types.CallbackQuery):
 
 @dp.callback_query(F.data == "find_free")
 async def cb_find_free(call: types.CallbackQuery):
+    wait = check_cooldown(call.from_user.id)
+    if wait > 0:
+        await call.answer(
+            f"⏳ Подождите {wait} сек. перед следующим поиском!",
+            show_alert=True,
+        )
+        return
     await call.message.edit_text("🔎 Сканирую базу Telegram (6-7 символов)...")
     length = random.choice([6, 7])
     nicks = await find_free_nicks(length, count=4)
@@ -264,22 +284,6 @@ async def cb_find_vip(call: types.CallbackQuery):
     if call.from_user.id not in vip_users:
         await call.answer("❌ У вас нет VIP-доступа!", show_alert=True)
         return
-    await call.message.edit_text("💎 Сканирую редкие 5-буквенные ники...")
-    nicks = await find_free_nicks(5, count=6)
-    if nicks:
-        text = (
-            "💎 **Свободные 5-буквенные ники:**\n\n"
-            + "\n".join(f"• `@{n}`" for n in nicks)
-            + "\n\nНажмите на ник, чтобы скопировать."
-        )
-    else:
-        text = "😕 Свободные варианты в этой пачке заняты. Нажмите поиск еще раз!"
-    await call.message.edit_text(
-        text, parse_mode="Markdown", reply_markup=main_menu(True)
-    )
-
-async def main():
-    await dp.start_polling(bot)
-
-if __name__ == "__main__":
-    asyncio.run(main())
+    wait = check_cooldown(call.from_user.id)
+    if wait > 0:
+        await call.answer(
