@@ -32,7 +32,7 @@ async def chk_nick(s: aiohttp.ClientSession, nick: str, strict: bool) -> bool:
             async with s.get(f"https:{S}{S}fragment.com{S}username{S}{nick}", timeout=aiohttp.ClientTimeout(total=5)) as r:
                 if r.status == 200:
                     h = (await r.text()).lower()
-                    if any(m in h for m in ("on auction", "available", "sold", "tm-status-avail", "tm-status-sold", "place a bid", "buy now", "minimum bid", "highest bid", "for sale")): return False
+                    if "tm-status-avail" in h or "tm-status-taken" in h or "place a bid" in h or "buy now" in h: return False
         except Exception: pass
     return True
 
