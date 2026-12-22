@@ -20,44 +20,33 @@ def make_word(n: int) -> str:
     b = "".join(random.choice(CONS if i % 2 == 0 else VOWS) for i in range(n))
     return b[:(p := random.randint(2, n - 2))] + "_" + b[p + 1:] if random.random() < 0.75 else b
 
-async def chk_tg(s: aiohttp.ClientSession, nick: str) -> bool:
-    try:
-        async with s.get(f"https:{S}{S}t.me{S}{nick}", timeout=aiohttp.ClientTimeout(total=5)) as r:
-            h = (await r.text()).lower()
-            return r.status == 200 and all(x not in h for x in ("tgme_page_title", "tgme_page_extra", "you can contact"))
-    except Exception: return False
-
-async def chk_strict(s: aiohttp.ClientSession, nick: str) -> bool:
+async def chk_nick(s: aiohttp.ClientSession, nick: str, strict: bool) -> bool:
     try:
         await bot.get_chat(f"@{nick}")
         return False
     except Exception as e:
         err = str(e).lower()
         if "chat not found" not in err and "username not occupied" not in err: return False
-    try:
-        async with s.get(f"https:{S}{S}fragment.com{S}username{S}{nick}", timeout=aiohttp.ClientTimeout(total=6)) as r:
-            if r.status == 200:
-                h = (await r.text()).lower()
-                if any(m in h for m in ("on auction", "available", "sold", "tm-status-avail", "tm-status-sold", "place a bid", "buy now", "minimum bid", "highest bid", "for sale")): return False
-    except Exception: pass
+    if strict:
+        try:
+            async with s.get(f"https:{S}{S}fragment.com{S}username{S}{nick}", timeout=aiohttp.ClientTimeout(total=5)) as r:
+                if r.status == 200:
+                    h = (await r.text()).lower()
+                    if any(m in h for m in ("on auction", "available", "sold", "tm-status-avail", "tm-status-sold", "place a bid", "buy now", "minimum bid", "highest bid", "for sale")): return False
+        except Exception: pass
     return True
 
 async def find_nicks(length: int, strict: bool = False) -> list[str]:
     found = []
-    async with aiohttp.ClientSession(headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}) as s:
-        for _ in range(25 if strict else 10):
-            cands = list({make_word(length) for _ in range(15)})
-            tg_ok = [c for c, ok in zip(cands, await asyncio.gather(*(chk_tg(s, c) for c in cands))) if ok and c not in found]
-            if not tg_ok: continue
-            if not strict:
-                for c in tg_ok:
+    async with aiohttp.ClientSession(headers={"User-Agent": "Mozilla/5.0"}) as s:
+        for _ in range(15 if strict else 8):
+            cands = list({make_word(length) for _ in range(10)})
+            res = await asyncio.gather(*(chk_nick(s, c, strict) for c in cands))
+            for c, ok in zip(cands, res):
+                if ok and c not in found:
                     found.append(c)
                     if len(found) >= 4: return found
-            else:
-                for c in tg_ok:
-                    if await chk_strict(s, c) and c not in found:
-                        found.append(c)
-                        if len(found) >= 4: return found
+            await asyncio.sleep(0.3)
     return found
 
 def check_cd(uid: int) -> int:
