@@ -25,9 +25,9 @@ def make_word(length: int) -> str:
     if length == 5:
         r = random.random()
         c1, v1, c2 = random.choice(CONS), random.choice(VOWS), random.choice(CONS)
-        if r < 0.25:
+        if r < 0.15:
             return f"{c1}{v1}{c1}{v1}{c2}"
-        if r < 0.45:
+        if r < 0.30:
             return f"{c1}{v1}{c2}{v1}{c1}"
         return "".join(random.choice(CONS if i % 2 == 0 else VOWS) for i in range(5))
     base = "".join(random.choice(CONS if i % 2 == 0 else VOWS) for i in range(length))
@@ -58,8 +58,8 @@ async def is_nick_free(session: aiohttp.ClientSession, nick: str) -> bool:
 async def find_free_nicks(length: int, count: int = 4) -> list[str]:
     found = []
     async with aiohttp.ClientSession() as session:
-        for _ in range(18):
-            candidates = list({make_word(length) for _ in range(10)})
+        for _ in range(35):
+            candidates = list({make_word(length) for _ in range(15)})
             results = await asyncio.gather(*(is_nick_free(session, c) for c in candidates))
             for cand, ok in zip(candidates, results):
                 if ok and cand not in found:
@@ -181,7 +181,7 @@ async def cb_find_vip(call: types.CallbackQuery):
     if w > 0:
         await call.answer(f"⏳ Подождите {w} сек.!", show_alert=True)
         return
-    await call.message.edit_text("💎 Сканирую редкие 5-буквенные ники (проверка Fragment)...")
+    await call.message.edit_text("💎 Глубокое сканирование редких 5-буквенных ников...")
     nicks = await find_free_nicks(5, count=6)
     txt = "💎 **Свободные 5-буквенные ники:**\n\n" + "\n".join(f"• `@{n}`" for n in nicks) + "\n\nНажмите на ник, чтобы скопировать." if nicks else "😕 Свободные варианты в этой пачке заняты. Нажмите поиск еще раз!"
     await call.message.edit_text(txt, parse_mode="Markdown", reply_markup=main_menu(True))
