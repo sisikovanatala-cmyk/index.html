@@ -31,6 +31,13 @@ VOWS = list("aeiouy")
 
 def make_word(length: int) -> str:
     if length == 5:
+        r = random.random()
+        if r < 0.25:
+            c1, v1, c2 = random.choice(CONS), random.choice(VOWS), random.choice(CONS)
+            return f"{c1}{v1}{c1}{v1}{c2}"
+        elif r < 0.45:
+            c1, v1, c2 = random.choice(CONS), random.choice(VOWS), random.choice(CONS)
+            return f"{c1}{v1}{c2}{v1}{c1}"
         return "".join(random.choice(CONS if i % 2 == 0 else VOWS) for i in range(5))
     base = "".join(random.choice(CONS if i % 2 == 0 else VOWS) for i in range(length))
     if random.random() < 0.75:
@@ -39,9 +46,10 @@ def make_word(length: int) -> str:
     return base
 
 async def is_nick_free(session: aiohttp.ClientSession, nick: str) -> bool:
-    url = f"https:{S}{S}t.me{S}{nick}"
+    tg_url = f"https:{S}{S}t.me{S}{nick}"
+    frag_url = f"https:{S}{S}fragment.com{S}username{S}{nick}"
     try:
-        async with session.get(url, timeout=aiohttp.ClientTimeout(total=4)) as resp:
+        async with session.get(tg_url, timeout=aiohttp.ClientTimeout(total=4)) as resp:
             if resp.status != 200:
                 return False
             html = await resp.text()
@@ -49,14 +57,20 @@ async def is_nick_free(session: aiohttp.ClientSession, nick: str) -> bool:
                 return False
             if "you can contact" not in html.lower():
                 return False
-            return True
+        async with session.get(frag_url, timeout=aiohttp.ClientTimeout(total=4)) as fresp:
+            if fresp.status == 200:
+                fhtml = (await fresp.text()).lower()
+                blocked = ("on auction", "for sale", "sold", "place a bid", "buy now", "tm-section-auction")
+                if any(b in fhtml for b in blocked):
+                    return False
+        return True
     except Exception:
         return False
 
 async def find_free_nicks(length: int, count: int = 4) -> list[str]:
     found = []
     async with aiohttp.ClientSession() as session:
-        for _ in range(15):
+        for _ in range(18):
             candidates = list({make_word(length) for _ in range(10)})
             results = await asyncio.gather(*(is_nick_free(session, c) for c in candidates))
             for cand, ok in zip(candidates, results):
@@ -210,16 +224,4 @@ async def cb_find_vip(call: types.CallbackQuery):
     if wait > 0:
         await call.answer(f"⏳ Подождите {wait} сек. перед следующим поиском!", show_alert=True)
         return
-    await call.message.edit_text("💎 Сканирую редкие 5-буквенные ники...")
-    nicks = await find_free_nicks(5, count=6)
-    if nicks:
-        text = "💎 **Свободные 5-буквенные ники:**\n\n" + "\n".join(f"• `@{n}`" for n in nicks) + "\n\nНажмите на ник, чтобы скопировать."
-    else:
-        text = "😕 Свободные варианты в этой пачке заняты. Нажмите поиск еще раз!"
-    await call.message.edit_text(text, parse_mode="Markdown", reply_markup=main_menu(True))
-
-async def main():
-    await dp.start_polling(bot)
-
-if __name__ == "__main__":
-    asyncio.run(main())
+    await call.message.edit_text("💎 Сканирую редкие 5-буквенные ники (проверка Fragment)...")
