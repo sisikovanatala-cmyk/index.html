@@ -10,24 +10,34 @@ logging.basicConfig(level=logging.INFO)
 bot, dp = Bot(token=BOT_TOKEN), Dispatcher()
 vip_users, known_users, paid_users, referrals, last_search = {7308049934}, {7308049934}, set(), {}, {}
 CONS, VOWS, HARD = list("bcdfghjklmnpqrstvwxz"), list("aeiouy"), set("qwxzy")
-RARE_START = list("bdfghjklmnprstvwxz")
-RARE_MID = list("bcdfghjklmnprstvz")
-RARE_END = list("klmnprstvz")
-RARE_VOWS = list("aeiouy")
+
+BRAND_C1 = list("bdfgklmnprstvz")
+BRAND_C2 = list("klmnprstvz")
+BRAND_V = list("aeiou")
+BRAND_TAILS = ["ex", "ox", "ix", "on", "or", "ar", "us", "is", "al", "el", "ax", "en", "in", "an"]
+PRO_ROOTS = ["ton", "pay", "vip", "bot", "bet", "win", "pro", "lux", "zen", "neo", "sky", "top", "fox", "rex", "max", "bit"]
 
 def make_word(n: int, rare: bool = False) -> str:
     if rare:
-        c1 = random.choice(RARE_START)
-        c2 = random.choice([c for c in RARE_MID if c != c1])
-        c3 = random.choice([c for c in RARE_END if c not in (c1, c2)])
-        v1 = random.choice(RARE_VOWS)
-        v2 = random.choice([v for v in RARE_VOWS if v != v1])
-        patterns = [
-            f"{c1}{v1}{c2}{v2}{c3}",  # брендовый: zomir, kylex, tavoz
-            f"{c1}{v1}{c2}{v1}{c3}",  # ритмичный: vokor, zalen, miraz
-            f"{v1}{c1}{v2}{c2}{c3}",  # с гласной: ezorv, ukarz
-        ]
-        return random.choice(patterns)
+        mode = random.random()
+        if mode < 0.45:
+            # 5-буквенный бренд: velox, karon, zomir, tavex
+            c1 = random.choice(BRAND_C1)
+            v1 = random.choice(BRAND_V)
+            c2 = random.choice([c for c in BRAND_C2 if c != c1])
+            tail = random.choice(BRAND_TAILS)
+            return f"{c1}{v1}{c2}{tail}"
+        elif mode < 0.85:
+            # 6-буквенный коммерческий ник: tonvex, payrox, vipzon, bitkar
+            root = random.choice(PRO_ROOTS)
+            c = random.choice(BRAND_C1)
+            tail = random.choice(BRAND_TAILS)
+            return f"{root}{c}{tail}"
+        else:
+            # 6-буквенный крипто/бизнес корень: vippay, tontop, botpro
+            r1 = random.choice(PRO_ROOTS)
+            r2 = random.choice([r for r in PRO_ROOTS if r != r1])
+            return f"{r1}{r2}"
     if n == 5:
         while True:
             w = f"{random.choice(CONS)}{random.choice(VOWS)}{random.choice(CONS)}{random.choice(VOWS)}{random.choice(CONS)}"
@@ -166,7 +176,7 @@ async def cb_search(c: types.CallbackQuery):
     strict = c.data in ("find_vip_strict", "find_rare")
 
     if is_rare:
-        status_text = "💎 Ищу редкие свободные 5-букв..."
+        status_text = "💎 Ищу брендовые и крипто-юзернеймы..."
     elif strict:
         status_text = "🛡 Идет сильная проверка 5-букв (без аукциона)..."
     elif not is_free:
@@ -180,7 +190,7 @@ async def cb_search(c: types.CallbackQuery):
     if not nicks:
         return await c.message.edit_text("😔 Ничего не нашлось, нажмите ещё раз!", reply_markup=menu(c.from_user.id in vip_users))
 
-    header = "💎 **Редкие свободные 5-букв (нажми чтобы скопировать):**" if is_rare else "✨ **Свободные ники (нажми чтобы скопировать):**"
+    header = "💎 **Брендовые свободные ники (нажми чтобы скопировать):**" if is_rare else "✨ **Свободные ники (нажми чтобы скопировать):**"
     await c.message.edit_text(
         f"{header}\n\n" + "\n".join(f"• `{n}`" for n in nicks),
         parse_mode="Markdown",
