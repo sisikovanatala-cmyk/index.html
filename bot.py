@@ -10,20 +10,22 @@ logging.basicConfig(level=logging.INFO)
 bot, dp = Bot(token=BOT_TOKEN), Dispatcher()
 vip_users, known_users, paid_users, referrals, last_search = {7308049934}, {7308049934}, set(), {}, {}
 CONS, VOWS, HARD = list("bcdfghjklmnpqrstvwxz"), list("aeiouy"), set("qwxzy")
-CLEAN_CONS = [c for c in CONS if c not in HARD]
-CLEAN_VOWS = [v for v in VOWS if v not in HARD]
+RARE_CONS = list("bcdfghjklmnprstvwxz")
+RARE_VOWS = list("aeiouy")
 
 def make_word(n: int, rare: bool = False) -> str:
     if rare:
-        c1, c2, c3 = random.sample(CLEAN_CONS, 3)
-        v1, v2 = random.sample(CLEAN_VOWS, 2)
+        c1, c2, c3 = random.sample(RARE_CONS, 3)
+        v1, v2 = random.sample(RARE_VOWS, 2)
         patterns = [
             f"{c1}{v1}{c2}{v1}{c1}",
             f"{c1}{v1}{c1}{v1}{c2}",
-            f"{c1}{c1}{v1}{c2}{c2}",
+            f"{c1}{c1}{v1}{c2}{v2}",
+            f"{c1}{v1}{c2}{c2}{v1}",
             f"{c1}{v1}{v1}{c2}{c1}",
             f"{c1}{v1}{c2}{v2}{c1}",
             f"{v1}{c1}{v2}{c1}{v1}",
+            f"{c1}{v1}{c2}{v1}{c3}",
         ]
         return random.choice(patterns)
     if n == 5:
@@ -40,6 +42,9 @@ async def chk_nick(s: aiohttp.ClientSession, nick: str, strict: bool = False, ul
         return False
     except Exception as e:
         err = str(e).lower()
+        if "flood" in err or "retry after" in err:
+            await asyncio.sleep(3)
+            return False
         if "chat not found" not in err and "username not occupied" not in err:
             return False
 
@@ -72,17 +77,19 @@ async def chk_nick(s: aiohttp.ClientSession, nick: str, strict: bool = False, ul
 
 async def find_nicks(length: int, strict: bool = False, rare: bool = False) -> list[str]:
     found = []
-    attempts = 25 if rare else (15 if strict else 8)
+    attempts = 60 if rare else (15 if strict else 8)
+    batch_size = 15 if rare else 12
+    target_count = 2 if rare else 4
     async with aiohttp.ClientSession(headers={"User-Agent": "Mozilla/5.0"}) as s:
         for _ in range(attempts):
-            cands = list({make_word(length, rare=rare) for _ in range(12)})
+            cands = list({make_word(length, rare=rare) for _ in range(batch_size)})
             res = await asyncio.gather(*(chk_nick(s, c, strict=strict, ultra=rare) for c in cands))
             for c, ok in zip(cands, res):
                 if ok and c not in found:
                     found.append(c)
-                    if len(found) >= 4:
+                    if len(found) >= target_count:
                         return found
-            await asyncio.sleep(0.3)
+            await asyncio.sleep(0.4 if rare else 0.25)
     return found
 
 def check_cd(uid: int) -> int:
@@ -157,7 +164,7 @@ async def cb_search(c: types.CallbackQuery):
     strict = c.data in ("find_vip_strict", "find_rare")
 
     if is_rare:
-        status_text = "💎 Ищу редкие 5-букв с тройной проверкой (Telegram + Web + Fragment)..."
+        status_text = "💎 Глубокий поиск редких 5-букв (до 900 проверок: Telegram + Web + Fragment)..."
     elif strict:
         status_text = "🛡 Идет сильная проверка 5-букв (без аукциона)..."
     elif not is_free:
@@ -169,7 +176,7 @@ async def cb_search(c: types.CallbackQuery):
     nicks = await find_nicks(random.choice([6, 7]) if is_free else 5, strict=strict, rare=is_rare)
 
     if not nicks:
-        return await c.message.edit_text("😔 Ничего не нашлось, нажмите еще раз!", reply_markup=menu(c.from_user.id in vip_users))
+        return await c.message.edit_text("😔 За 900 проверок редких свободных не попалось — попробуй нажать ещё раз!", reply_markup=menu(c.from_user.id in vip_users))
 
     header = "💎 **Редкие свободные юзернеймы (от 10 TON):**" if is_rare else "✨ **Свободные ники:**"
     await c.message.edit_text(
