@@ -18,14 +18,14 @@ def make_word(n: int, rare: bool = False) -> str:
         c1, c2, c3 = random.sample(RARE_CONS, 3)
         v1, v2 = random.sample(RARE_VOWS, 2)
         patterns = [
-            f"{c1}{v1}{c2}{v1}{c1}",   # палиндром: zoloz, kanak
-            f"{c1}{v1}{c1}{v1}{c2}",   # ритм ababa: vavaz, kalam
-            f"{c1}{v1}{c2}{v2}{c1}",   # закрытый: zaron, velim
-            f"{v1}{c1}{v2}{c1}{v1}",   # гласный палиндром: oxixo, alila
-            f"{c1}{v1}_{c1}{v1}",      # 5 символов с повтором: za_za, vo_vo
-            f"{c1}{c1}_{v1}{v1}",      # 5 символов двойные: zz_aa, vv_oo
-            f"{c1}_{v1}{c2}{v1}",      # 5 символов зеркало: z_oxo, k_ama
-            f"{c1}{v1}{c2}_{v1}",      # 5 символов: zox_o, kal_a
+            f"{c1}{v1}{c2}{v1}{c1}",
+            f"{c1}{v1}{c1}{v1}{c2}",
+            f"{c1}{v1}{c2}{v2}{c1}",
+            f"{v1}{c1}{v2}{c1}{v1}",
+            f"{c1}{v1}_{c1}{v1}",
+            f"{c1}{c1}_{v1}{v1}",
+            f"{c1}_{v1}{c2}{v1}",
+            f"{c1}{v1}{c2}_{v1}",
         ]
         return random.choice(patterns)
     if n == 5:
@@ -39,18 +39,18 @@ def make_word(n: int, rare: bool = False) -> str:
 async def chk_nick(s: aiohttp.ClientSession, nick: str, strict: bool = False, ultra: bool = False) -> bool:
     if nick.startswith(("xx", "yy", "zz", "qq")) or "__" in nick or nick.endswith("_"):
         return False
+    need_web_fallback = False
     try:
         await bot.get_chat(f"@{nick}")
         return False
     except Exception as e:
         err = str(e).lower()
         if "flood" in err or "retry after" in err:
-            await asyncio.sleep(2)
-            return False
-        if "chat not found" not in err and "username not occupied" not in err:
+            need_web_fallback = True
+        elif "chat not found" not in err and "username not occupied" not in err:
             return False
 
-    if ultra:
+    if ultra or need_web_fallback:
         try:
             t_url = f"https:{SEP}{SEP}t.me{SEP}{nick}"
             async with s.get(t_url, timeout=aiohttp.ClientTimeout(total=4)) as r:
@@ -81,7 +81,7 @@ async def chk_nick(s: aiohttp.ClientSession, nick: str, strict: bool = False, ul
 
 async def find_nicks(length: int, strict: bool = False, rare: bool = False) -> list[str]:
     found = []
-    attempts = 30 if rare else (15 if strict else 8)
+    attempts = 30 if rare else (15 if strict else 10)
     batch_size = 20 if rare else 12
     target_count = 3 if rare else 4
     async with aiohttp.ClientSession(headers={"User-Agent": "Mozilla/5.0"}) as s:
