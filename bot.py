@@ -10,19 +10,22 @@ logging.basicConfig(level=logging.INFO)
 bot, dp = Bot(token=BOT_TOKEN), Dispatcher()
 vip_users, known_users, paid_users, referrals, last_search = {7308049934}, {7308049934}, set(), {}, {}
 CONS, VOWS, HARD = list("bcdfghjklmnpqrstvwxz"), list("aeiouy"), set("qwxzy")
-RARE_CONS = list("bcdfghjklmnprstvwxz")
-RARE_VOWS = list("aeiou")
+RARE_START = list("bdfghjklmnprstvwxz")
+RARE_MID = list("bcdfghjklmnprstvz")
+RARE_END = list("klmnprstvz")
+RARE_VOWS = list("aeiouy")
 
 def make_word(n: int, rare: bool = False) -> str:
     if rare:
-        c1, c2, c3 = random.sample(RARE_CONS, 3)
-        v1, v2 = random.sample(RARE_VOWS, 2)
+        c1 = random.choice(RARE_START)
+        c2 = random.choice([c for c in RARE_MID if c != c1])
+        c3 = random.choice([c for c in RARE_END if c not in (c1, c2)])
+        v1 = random.choice(RARE_VOWS)
+        v2 = random.choice([v for v in RARE_VOWS if v != v1])
         patterns = [
-            f"{c1}{v1}{c2}{v1}{c1}",
-            f"{c1}{v1}{c1}{v1}{c2}",
-            f"{c1}{v1}{c2}{v2}{c1}",
-            f"{v1}{c1}{v2}{c1}{v1}",
-            f"{c1}{v1}{c2}{v1}{c3}",
+            f"{c1}{v1}{c2}{v2}{c3}",  # брендовый: zomir, kylex, tavoz
+            f"{c1}{v1}{c2}{v1}{c3}",  # ритмичный: vokor, zalen, miraz
+            f"{v1}{c1}{v2}{c2}{c3}",  # с гласной: ezorv, ukarz
         ]
         return random.choice(patterns)
     if n == 5:
@@ -76,9 +79,9 @@ async def chk_nick(s: aiohttp.ClientSession, nick: str, strict: bool = False, ul
 
 async def find_nicks(length: int, strict: bool = False, rare: bool = False) -> list[str]:
     found = []
-    attempts = 45 if rare else (15 if strict else 10)
+    attempts = 40 if rare else (15 if strict else 10)
     batch_size = 20 if rare else 12
-    target_count = 2 if rare else 4
+    target_count = 3 if rare else 4
     async with aiohttp.ClientSession(headers={"User-Agent": "Mozilla/5.0"}) as s:
         for _ in range(attempts):
             cands = list({make_word(length, rare=rare) for _ in range(batch_size)})
@@ -163,7 +166,7 @@ async def cb_search(c: types.CallbackQuery):
     strict = c.data in ("find_vip_strict", "find_rare")
 
     if is_rare:
-        status_text = "💎 Ищу редкие чистые 5-букв (без подчёркиваний)..."
+        status_text = "💎 Ищу редкие свободные 5-букв..."
     elif strict:
         status_text = "🛡 Идет сильная проверка 5-букв (без аукциона)..."
     elif not is_free:
