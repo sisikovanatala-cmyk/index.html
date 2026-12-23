@@ -46,7 +46,7 @@ BRAND_C2 = list("klmnprstvz")
 BRAND_V = list("aeiou")
 RARE_C = list("bcdfghjklmnprstvz")
 RARE_V = list("aeiou")
-TAILS = ["ex", "ox", "ix", "on", "ar", "us", "is", "al", "el", "ax", "en", "in", "an", "or", "er"]
+TAILS = ("ex", "ox", "ix", "on", "ar", "us", "is", "al", "el", "ax", "en", "in", "an", "or", "er")
 
 async def has_valid_gift(user_id: int) -> bool:
     url = f"https:{SEP}{SEP}api.telegram.org{SEP}bot{BOT_TOKEN}{SEP}getUserGifts"
@@ -85,7 +85,7 @@ def make_word(n: int, rare: bool = False) -> str:
             tail = random.choice(TAILS)
             return f"{c1}{v1}{c2}{tail}"
         else:
-            prefix = random.choice(["ton", "vip", "pro", "lux", "zen", "neo", "sky", "top", "fox", "rex", "max", "bit", "pay", "sol", "eth"])
+            prefix = random.choice(("ton", "vip", "pro", "lux", "zen", "neo", "sky", "top", "fox", "rex", "max", "bit", "pay", "sol", "eth"))
             return f"{prefix}{v1}{c1}"
 
     if n == 5:
@@ -135,7 +135,7 @@ async def chk_nick(s: aiohttp.ClientSession, nick: str, strict: bool = False) ->
             return False
     return True
 
-async def find_nicks(length: int, strict: bool = False, rare: bool = False) -> list[str]:
+async def find_nicks(length: int, strict: bool = False, rare: bool = False) -> list:
     found = []
     attempts = 25 if rare else (12 if strict else 8)
     batch_size = 15 if rare else 12
