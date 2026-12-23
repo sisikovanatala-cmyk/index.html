@@ -1,14 +1,44 @@
-import asyncio, logging, os, random, time, aiohttp
+import asyncio, json, logging, os, random, time, aiohttp
 from aiogram import Bot, Dispatcher, F, types
 from aiogram.filters import Command, CommandStart
 from aiogram.types import InlineKeyboardButton as Btn, InlineKeyboardMarkup as Kb, LabeledPrice
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 SEP = chr(47)
-REF_GOAL, COOLDOWN, ADMIN_IDS = 3, 10, {7308049934,}
+REF_GOAL, COOLDOWN, ADMIN_IDS = 3, 10, {7308049934}
+DATA_FILE = "bot_data.json"
 logging.basicConfig(level=logging.INFO)
 bot, dp = Bot(token=BOT_TOKEN), Dispatcher()
-vip_users, known_users, paid_users, referrals, last_search = {7308049934}, {7308049934}, set(), {}, {}
+
+def load_data():
+    if os.path.exists(DATA_FILE):
+        try:
+            with open(DATA_FILE, "r", encoding="utf-8") as f:
+                d = json.load(f)
+                return (
+                    set(d.get("vip", [])) | ADMIN_IDS,
+                    set(d.get("known", [])) | ADMIN_IDS,
+                    set(d.get("paid", [])),
+                    {int(k): set(v) for k, v in d.get("refs", {}).items()}
+                )
+        except Exception:
+            pass
+    return set(ADMIN_IDS), set(ADMIN_IDS), set(), {}
+
+def save_data():
+    try:
+        with open(DATA_FILE, "w", encoding="utf-8") as f:
+            json.dump({
+                "vip": list(vip_users),
+                "known": list(known_users),
+                "paid": list(paid_users),
+                "refs": {str(k): list(v) for k, v in referrals.items()}
+            }, f)
+    except Exception:
+        pass
+
+vip_users, known_users, paid_users, referrals = load_data()
+last_search = {}
 CONS, VOWS, HARD = list("bcdfghjklmnpqrstvwxz"), list("aeiouy"), set("qwxzy")
 
 BRAND_C1 = list("bdfghjklmnprstvwz")
@@ -18,9 +48,28 @@ RARE_C = list("bcdfghjklmnprstvz")
 RARE_V = list("aeiou")
 TAILS = ["ex", "ox", "ix", "on", "ar", "us", "is", "al", "el", "ax", "en", "in", "an", "or", "er"]
 
+async def has_valid_gift(user_id: int) -> bool:
+    url = f"https:{SEP}{SEP}api.telegram.org{SEP}bot{BOT_TOKEN}{SEP}getUserGifts"
+    try:
+        async with aiohttp.ClientSession() as s:
+            async with s.post(url, json={"user_id": user_id, "limit": 20}, timeout=aiohttp.ClientTimeout(total=5)) as r:
+                data = await r.json()
+                if not data.get("ok"):
+                    return False
+                gifts = data.get("result", {}).get("gifts", [])
+                if not gifts:
+                    return False
+                for g in gifts:
+                    if g.get("type") == "unique":
+                        return True
+                    if g.get("gift", {}).get("star_count", 0) >= 15:
+                        return True
+                return False
+    except Exception:
+        return False
+
 def make_word(n: int, rare: bool = False) -> str:
     if rare:
-        # Разнообразные 5-буквенные паттерны (повторы, бренды, крипто-основы)
         mode = random.random()
         c1 = random.choice(RARE_C)
         c2 = random.choice([c for c in RARE_C if c != c1])
@@ -29,17 +78,13 @@ def make_word(n: int, rare: bool = False) -> str:
         v2 = random.choice([v for v in RARE_V if v != v1])
 
         if mode < 0.20:
-            # Зеркальные и повторы: lalal, kakol, vavav
             return f"{c1}{v1}{c1}{v2}{c1}"
         elif mode < 0.40:
-            # Двойная согласная или гласная: kallo, mivva, baalx
             return f"{c1}{v1}{c2}{c2}{v2}" if random.random() < 0.5 else f"{c1}{v1}{v1}{c2}{c3}"
         elif mode < 0.70:
-            # Брендовый 5-буквенный ник с редким хвостом: velox, karon, zomir
             tail = random.choice(TAILS)
             return f"{c1}{v1}{c2}{tail}"
         else:
-            # Крипто-основа на 5 букв: tonal, vipor, zenes, luxor
             prefix = random.choice(["ton", "vip", "pro", "lux", "zen", "neo", "sky", "top", "fox", "rex", "max", "bit", "pay", "sol", "eth"])
             return f"{prefix}{v1}{c1}"
 
@@ -68,7 +113,7 @@ async def chk_nick(s: aiohttp.ClientSession, nick: str, strict: bool = False) ->
     if need_web_fallback:
         try:
             t_url = f"https:{SEP}{SEP}t.me{SEP}{nick}"
-            async with s.get(t_url, timeout=aiohttp.ClientTimeout(total=2)) as r:
+            async with s.get(t_url, timeout=aiohttp.ClientTimeout(total=3)) as r:
                 if r.status != 200:
                     return False
                 t_html = (await r.text()).lower()
@@ -80,11 +125,11 @@ async def chk_nick(s: aiohttp.ClientSession, nick: str, strict: bool = False) ->
     if strict:
         try:
             f_url = f"https:{SEP}{SEP}fragment.com{SEP}username{SEP}{nick}"
-            async with s.get(f_url, timeout=aiohttp.ClientTimeout(total=2)) as r:
+            async with s.get(f_url, timeout=aiohttp.ClientTimeout(total=4)) as r:
                 if r.status != 200:
                     return False
                 h = (await r.text()).lower()
-                if "tm-status-avail" in h or "tm-status-taken" in h or "place a bid" in h or "buy now" in h:
+                if "tm-status-unavail" not in h:
                     return False
         except Exception:
             return False
@@ -123,6 +168,7 @@ def menu(vip: bool = False) -> Kb:
         rows.append([Btn(text="💎 Редкие юзернеймы", callback_data="find_rare")])
     else:
         rows.append([Btn(text="👑 Купить VIP (50 ⭐)", callback_data="buy_vip")])
+        rows.append([Btn(text="🎁 Бесплатный VIP за друзей", callback_data="ref_info")])
     return Kb(inline_keyboard=rows)
 
 @dp.message(Command("stats"))
@@ -133,13 +179,47 @@ async def cmd_stats(m: types.Message):
 @dp.message(CommandStart())
 async def cmd_start(m: types.Message):
     uid, args = m.from_user.id, m.text.split(maxsplit=1)
-    if uid not in known_users:
+    is_new = uid not in known_users
+    if is_new:
         known_users.add(uid)
-        if len(args) > 1 and args[1].isdigit() and int(args[1]) != uid:
-            s = referrals.setdefault(int(args[1]), set())
+        save_data()
+
+    if is_new and len(args) > 1 and args[1].isdigit() and int(args[1]) != uid:
+        inv = int(args[1])
+        s = referrals.setdefault(inv, set())
+        if uid not in s and inv not in vip_users:
             s.add(uid)
-            if len(s) >= REF_GOAL and int(args[1]) not in vip_users:
-                vip_users.add(int(args[1]))
+            save_data()
+            if len(s) < REF_GOAL:
+                try:
+                    await bot.send_message(inv, f"👤 Новый друг перешёл по ссылке! Прогресс: **{len(s)}/{REF_GOAL}**", parse_mode="Markdown")
+                except Exception:
+                    pass
+            else:
+                checks = await asyncio.gather(*(has_valid_gift(ref_id) for ref_id in s))
+                valid_refs = {ref_id for ref_id, ok in zip(s, checks) if ok}
+                if len(valid_refs) >= REF_GOAL:
+                    vip_users.add(inv)
+                    save_data()
+                    try:
+                        await bot.send_message(inv, "🎉 **Поздравляем!** Все 3 приглашённых друга прошли проверку — **VIP активирован!**", parse_mode="Markdown")
+                    except Exception:
+                        pass
+                else:
+                    bad_count = len(s) - len(valid_refs)
+                    referrals[inv] = valid_refs
+                    save_data()
+                    try:
+                        await bot.send_message(
+                            inv,
+                            f"❌ **Проверка 3/3 не пройдена!**\n\n"
+                            f"Из 3 приглашённых аккаунтов **{bad_count}** оказались без подарка (нужен открытый подарок от Мишки за 15 ⭐ до Пепе).\n"
+                            f"Пустые аккаунты аннулированы. Текущий прогресс: **{len(valid_refs)}/{REF_GOAL}**.",
+                            parse_mode="Markdown"
+                        )
+                    except Exception:
+                        pass
+
     await m.answer("💎 **NickRadar** — поиск свободных юзернеймов!\n\nВыберите действие:", parse_mode="Markdown", reply_markup=menu(uid in vip_users))
 
 @dp.callback_query(F.data.in_({"ref_info", "back_main", "buy_vip"}))
@@ -152,56 +232,7 @@ async def cb_nav(c: types.CallbackQuery):
             currency="XTR",
             prices=[LabeledPrice(label="VIP доступ", amount=50)]
         )
-    else:
-        await c.message.edit_text("💎 **NickRadar** — поиск свободных юзернеймов!\n\nВыберите действие:", parse_mode="Markdown", reply_markup=menu(c.from_user.id in vip_users))
-    await c.answer()
-
-@dp.pre_checkout_query()
-async def pre_q(q: types.PreCheckoutQuery):
-    await q.answer(ok=True)
-
-@dp.message(F.successful_payment)
-async def ok_pay(m: types.Message):
-    vip_users.add(m.from_user.id)
-    paid_users.add(m.from_user.id)
-    await m.answer("🎉 **VIP активирован!** Теперь доступны сильная проверка и редкие юзернеймы.", parse_mode="Markdown", reply_markup=menu(True))
-
-@dp.callback_query(F.data.in_({"find_free", "find_vip", "find_vip_strict", "find_rare"}))
-async def cb_search(c: types.CallbackQuery):
-    if c.data != "find_free" and c.from_user.id not in vip_users:
-        return await c.answer("❌ Нет VIP!", show_alert=True)
-    if (w := check_cd(c.from_user.id)) > 0:
-        return await c.answer(f"⏳ Подождите {w} сек.!", show_alert=True)
-
-    await c.answer()
-    is_free = c.data == "find_free"
-    is_rare = c.data == "find_rare"
-    strict = c.data in ("find_vip_strict", "find_rare")
-
-    if is_rare:
-        status_text = "💎 Ищу редкие 5-буквенные юзернеймы..."
-    elif strict:
-        status_text = "🛡️ Идет сильная проверка 5-букв (без аукциона)..."
-    elif not is_free:
-        status_text = "⚡ Идет обычная проверка 5-букв..."
-    else:
-        status_text = "🔍 Сканирую базу (6-7 букв)..."
-
-    await c.message.edit_text(status_text)
-    nicks = await find_nicks(random.choice([6, 7]) if is_free else 5, strict=strict, rare=is_rare)
-
-    if not nicks:
-        return await c.message.edit_text("😔 Ничего не нашлось, нажмите еще раз!", reply_markup=menu(c.from_user.id in vip_users))
-
-    header = "💎 **Редкие 5-буквенные ники (нажми чтобы скопировать):**" if is_rare else "✨ **Свободные ники (нажми чтобы скопировать):**"
-    await c.message.edit_text(
-        f"{header}\n\n" + "\n".join(f"• `{n}`" for n in nicks),
-        parse_mode="Markdown",
-        reply_markup=menu(c.from_user.id in vip_users)
-    )
-
-async def main():
-    await dp.start_polling(bot)
-
-if __name__ == "__main__":
-    asyncio.run(main())
+    elif c.data == "ref_info":
+        me = await bot.get_me()
+        cnt = len(referrals.get(c.from_user.id, set()))
+        ref_link = f"https:{SEP}{SEP}t.me{SEP}{me.username}?start={c.from_user.id}"
