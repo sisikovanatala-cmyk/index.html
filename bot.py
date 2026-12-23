@@ -11,21 +11,21 @@ bot, dp = Bot(token=BOT_TOKEN), Dispatcher()
 vip_users, known_users, paid_users, referrals, last_search = {7308049934}, {7308049934}, set(), {}, {}
 CONS, VOWS, HARD = list("bcdfghjklmnpqrstvwxz"), list("aeiouy"), set("qwxzy")
 RARE_CONS = list("bcdfghjklmnprstvwxz")
-RARE_VOWS = list("aeiouy")
+RARE_VOWS = list("aeiou")
 
 def make_word(n: int, rare: bool = False) -> str:
     if rare:
         c1, c2, c3 = random.sample(RARE_CONS, 3)
         v1, v2 = random.sample(RARE_VOWS, 2)
         patterns = [
-            f"{c1}{v1}{c2}{v1}{c1}",
-            f"{c1}{v1}{c1}{v1}{c2}",
-            f"{c1}{c1}{v1}{c2}{v2}",
-            f"{c1}{v1}{c2}{c2}{v1}",
-            f"{c1}{v1}{v1}{c2}{c1}",
-            f"{c1}{v1}{c2}{v2}{c1}",
-            f"{v1}{c1}{v2}{c1}{v1}",
-            f"{c1}{v1}{c2}{v1}{c3}",
+            f"{c1}{v1}{c2}{v1}{c1}",   # палиндром: zoloz, kanak
+            f"{c1}{v1}{c1}{v1}{c2}",   # ритм ababa: vavaz, kalam
+            f"{c1}{v1}{c2}{v2}{c1}",   # закрытый: zaron, velim
+            f"{v1}{c1}{v2}{c1}{v1}",   # гласный палиндром: oxixo, alila
+            f"{c1}{v1}_{c1}{v1}",      # 5 символов с повтором: za_za, vo_vo
+            f"{c1}{c1}_{v1}{v1}",      # 5 символов двойные: zz_aa, vv_oo
+            f"{c1}_{v1}{c2}{v1}",      # 5 символов зеркало: z_oxo, k_ama
+            f"{c1}{v1}{c2}_{v1}",      # 5 символов: zox_o, kal_a
         ]
         return random.choice(patterns)
     if n == 5:
@@ -37,13 +37,15 @@ def make_word(n: int, rare: bool = False) -> str:
     return b[:(p := random.randint(2, n - 2))] + "_" + b[p + 1:] if random.random() < 0.75 else b
 
 async def chk_nick(s: aiohttp.ClientSession, nick: str, strict: bool = False, ultra: bool = False) -> bool:
+    if nick.startswith(("xx", "yy", "zz", "qq")) or "__" in nick or nick.endswith("_"):
+        return False
     try:
         await bot.get_chat(f"@{nick}")
         return False
     except Exception as e:
         err = str(e).lower()
         if "flood" in err or "retry after" in err:
-            await asyncio.sleep(3)
+            await asyncio.sleep(2)
             return False
         if "chat not found" not in err and "username not occupied" not in err:
             return False
@@ -51,11 +53,12 @@ async def chk_nick(s: aiohttp.ClientSession, nick: str, strict: bool = False, ul
     if ultra:
         try:
             t_url = f"https:{SEP}{SEP}t.me{SEP}{nick}"
-            async with s.get(t_url, timeout=aiohttp.ClientTimeout(total=5)) as r:
+            async with s.get(t_url, timeout=aiohttp.ClientTimeout(total=4)) as r:
                 if r.status != 200:
                     return False
                 t_html = (await r.text()).lower()
-                if 'class="tgme_page_title"' in t_html or 'tgme_page_extra' in t_html:
+                bad_tme = ('tgme_page_title', 'tgme_page_extra', 'tgme_page_photo', 'tgme_action_button_new')
+                if any(tag in t_html for tag in bad_tme):
                     return False
         except Exception:
             return False
@@ -63,13 +66,14 @@ async def chk_nick(s: aiohttp.ClientSession, nick: str, strict: bool = False, ul
     if strict or ultra:
         try:
             f_url = f"https:{SEP}{SEP}fragment.com{SEP}username{SEP}{nick}"
-            async with s.get(f_url, timeout=aiohttp.ClientTimeout(total=6)) as r:
+            async with s.get(f_url, timeout=aiohttp.ClientTimeout(total=5)) as r:
                 if r.status != 200:
                     return False
                 h = (await r.text()).lower()
-                if "tm-status-avail" in h or "tm-status-taken" in h or "place a bid" in h or "buy now" in h:
+                bad_frag = ("tm-status-avail", "tm-status-taken", "place a bid", "buy now", "sold", "on auction")
+                if any(word in h for word in bad_frag):
                     return False
-                if ultra and "tm-status-unavail" not in h:
+                if ultra and 'tm-status-unavail">unavailable<' not in h:
                     return False
         except Exception:
             return False
@@ -77,9 +81,9 @@ async def chk_nick(s: aiohttp.ClientSession, nick: str, strict: bool = False, ul
 
 async def find_nicks(length: int, strict: bool = False, rare: bool = False) -> list[str]:
     found = []
-    attempts = 60 if rare else (15 if strict else 8)
-    batch_size = 15 if rare else 12
-    target_count = 2 if rare else 4
+    attempts = 30 if rare else (15 if strict else 8)
+    batch_size = 20 if rare else 12
+    target_count = 3 if rare else 4
     async with aiohttp.ClientSession(headers={"User-Agent": "Mozilla/5.0"}) as s:
         for _ in range(attempts):
             cands = list({make_word(length, rare=rare) for _ in range(batch_size)})
@@ -89,7 +93,7 @@ async def find_nicks(length: int, strict: bool = False, rare: bool = False) -> l
                     found.append(c)
                     if len(found) >= target_count:
                         return found
-            await asyncio.sleep(0.4 if rare else 0.25)
+            await asyncio.sleep(0.15)
     return found
 
 def check_cd(uid: int) -> int:
@@ -164,7 +168,7 @@ async def cb_search(c: types.CallbackQuery):
     strict = c.data in ("find_vip_strict", "find_rare")
 
     if is_rare:
-        status_text = "💎 Глубокий поиск редких 5-букв (до 900 проверок: Telegram + Web + Fragment)..."
+        status_text = "💎 Быстрый поиск редких 5-символьных ников..."
     elif strict:
         status_text = "🛡 Идет сильная проверка 5-букв (без аукциона)..."
     elif not is_free:
@@ -176,11 +180,11 @@ async def cb_search(c: types.CallbackQuery):
     nicks = await find_nicks(random.choice([6, 7]) if is_free else 5, strict=strict, rare=is_rare)
 
     if not nicks:
-        return await c.message.edit_text("😔 За 900 проверок редких свободных не попалось — попробуй нажать ещё раз!", reply_markup=menu(c.from_user.id in vip_users))
+        return await c.message.edit_text("😔 Ничего не нашлось, нажмите ещё раз!", reply_markup=menu(c.from_user.id in vip_users))
 
-    header = "💎 **Редкие свободные юзернеймы (от 10 TON):**" if is_rare else "✨ **Свободные ники:**"
+    header = "💎 **Редкие свободные ники (нажми чтобы скопировать):**" if is_rare else "✨ **Свободные ники (нажми чтобы скопировать):**"
     await c.message.edit_text(
-        f"{header}\n\n" + "\n".join(f"• `@{n}`" for n in nicks),
+        f"{header}\n\n" + "\n".join(f"• `{n}`" for n in nicks),
         parse_mode="Markdown",
         reply_markup=menu(c.from_user.id in vip_users)
     )
