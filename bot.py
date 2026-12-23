@@ -5,39 +5,41 @@ from aiogram.types import InlineKeyboardButton as Btn, InlineKeyboardMarkup as K
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 SEP = chr(47)
-REF_GOAL, COOLDOWN, ADMIN_IDS = 3, 10, (7308049934,)
+REF_GOAL, COOLDOWN, ADMIN_IDS = 3, 10, {7308049934,}
 logging.basicConfig(level=logging.INFO)
 bot, dp = Bot(token=BOT_TOKEN), Dispatcher()
 vip_users, known_users, paid_users, referrals, last_search = {7308049934}, {7308049934}, set(), {}, {}
 CONS, VOWS, HARD = list("bcdfghjklmnpqrstvwxz"), list("aeiouy"), set("qwxzy")
 
-BRAND_C1 = list("bdfgklmnprstvz")
+BRAND_C1 = list("bdfgklmnprstv")
 BRAND_C2 = list("klmnprstvz")
 BRAND_V = list("aeiou")
-BRAND_TAILS = ["ex", "ox", "ix", "on", "or", "ar", "us", "is", "al", "el", "ax", "en", "in", "an"]
-PRO_ROOTS = ["ton", "pay", "vip", "bot", "bet", "win", "pro", "lux", "zen", "neo", "sky", "top", "fox", "rex", "max", "bit"]
+RARE_C = list("klmnprstv")
+RARE_V = list("aeio")
 
 def make_word(n: int, rare: bool = False) -> str:
     if rare:
+        # Генерация редких 5-буквенных ников (повторы, зеркала, чистые бренды от 20 TON)
         mode = random.random()
-        if mode < 0.45:
-            # 5-буквенный бренд: velox, karon, zomir, tavex
-            c1 = random.choice(BRAND_C1)
-            v1 = random.choice(BRAND_V)
-            c2 = random.choice([c for c in BRAND_C2 if c != c1])
-            tail = random.choice(BRAND_TAILS)
-            return f"{c1}{v1}{c2}{tail}"
+        c1 = random.choice(RARE_C)
+        c2 = random.choice([c for c in RARE_C if c != c1])
+        v1 = random.choice(RARE_V)
+        v2 = random.choice([v for v in RARE_V if v != v1])
+
+        if mode < 0.35:
+            # Тройной повтор согласной: lllal, kkkok, vvvav
+            return f"{c1}{c1}{c1}{v1}{c1}"
+        elif mode < 0.65:
+            # Зеркальные / чередующиеся: lalal, kokok, tetet
+            return f"{c1}{v1}{c1}{v1}{c1}"
         elif mode < 0.85:
-            # 6-буквенный коммерческий ник: tonvex, payrox, vipzon, bitkar
-            root = random.choice(PRO_ROOTS)
-            c = random.choice(BRAND_C1)
-            tail = random.choice(BRAND_TAILS)
-            return f"{root}{c}{tail}"
+            # Двойные слоги: kakol, mimar, nones
+            return f"{c1}{v1}{c1}{v2}{c2}"
         else:
-            # 6-буквенный крипто/бизнес корень: vippay, tontop, botpro
-            r1 = random.choice(PRO_ROOTS)
-            r2 = random.choice([r for r in PRO_ROOTS if r != r1])
-            return f"{r1}{r2}"
+            # Чистое 5-буквенное брендовое слово без мусорных букв: laron, kamil, melos
+            c3 = random.choice([c for c in BRAND_C2 if c not in (c1, c2)])
+            return f"{c1}{v1}{c2}{v2}{c3}"
+
     if n == 5:
         while True:
             w = f"{random.choice(CONS)}{random.choice(VOWS)}{random.choice(CONS)}{random.choice(VOWS)}{random.choice(CONS)}"
@@ -89,7 +91,7 @@ async def chk_nick(s: aiohttp.ClientSession, nick: str, strict: bool = False, ul
 
 async def find_nicks(length: int, strict: bool = False, rare: bool = False) -> list[str]:
     found = []
-    attempts = 40 if rare else (15 if strict else 10)
+    attempts = 60 if rare else (15 if strict else 10)
     batch_size = 20 if rare else 12
     target_count = 3 if rare else 4
     async with aiohttp.ClientSession(headers={"User-Agent": "Mozilla/5.0"}) as s:
@@ -116,7 +118,7 @@ def menu(vip: bool = False) -> Kb:
     rows = [[Btn(text="🆓 Найти ник (6-7 букв)", callback_data="find_free")]]
     if vip:
         rows.append([Btn(text="⚡ Обычная проверка 5-букв", callback_data="find_vip")])
-        rows.append([Btn(text="🛡 Сильная проверка 5-букв", callback_data="find_vip_strict")])
+        rows.append([Btn(text="🛡️ Сильная проверка 5-букв", callback_data="find_vip_strict")])
         rows.append([Btn(text="💎 Редкие юзернеймы", callback_data="find_rare")])
     else:
         rows.append([Btn(text="👑 Купить VIP (50 ⭐)", callback_data="buy_vip")])
@@ -125,7 +127,7 @@ def menu(vip: bool = False) -> Kb:
 @dp.message(Command("stats"))
 async def cmd_stats(m: types.Message):
     if m.from_user.id in ADMIN_IDS:
-        await m.answer(f"📊 Всего: **{len(known_users)}** | 👑 VIP: **{len(vip_users)}** | 💎 Оплат: **{len(paid_users)}**", parse_mode="Markdown")
+        await m.answer(f"📊 Всего: **{len(known_users)}** | VIP: **{len(vip_users)}** | Оплат: **{len(paid_users)}**", parse_mode="Markdown")
 
 @dp.message(CommandStart())
 async def cmd_start(m: types.Message):
@@ -133,11 +135,11 @@ async def cmd_start(m: types.Message):
     if uid not in known_users:
         known_users.add(uid)
         if len(args) > 1 and args[1].isdigit() and int(args[1]) != uid:
-            s = referrals.setdefault(inv := int(args[1]), set())
+            s = referrals.setdefault(int(args[1]), set())
             s.add(uid)
-            if len(s) >= REF_GOAL and inv not in vip_users:
-                vip_users.add(inv)
-    await m.answer("📡 **NickRadar** — поиск свободных юзернеймов!\n\nВыберите действие:", parse_mode="Markdown", reply_markup=menu(uid in vip_users))
+            if len(s) >= REF_GOAL and int(args[1]) not in vip_users:
+                vip_users.add(int(args[1]))
+    await m.answer("💎 **NickRadar** — поиск свободных юзернеймов!\n\nВыберите действие:", parse_mode="Markdown", reply_markup=menu(uid in vip_users))
 
 @dp.callback_query(F.data.in_({"ref_info", "back_main", "buy_vip"}))
 async def cb_nav(c: types.CallbackQuery):
@@ -150,7 +152,7 @@ async def cb_nav(c: types.CallbackQuery):
             prices=[LabeledPrice(label="VIP доступ", amount=50)]
         )
     else:
-        await c.message.edit_text("📡 **NickRadar** — поиск свободных юзернеймов!\n\nВыберите действие:", parse_mode="Markdown", reply_markup=menu(c.from_user.id in vip_users))
+        await c.message.edit_text("💎 **NickRadar** — поиск свободных юзернеймов!\n\nВыберите действие:", parse_mode="Markdown", reply_markup=menu(c.from_user.id in vip_users))
     await c.answer()
 
 @dp.pre_checkout_query()
@@ -176,9 +178,9 @@ async def cb_search(c: types.CallbackQuery):
     strict = c.data in ("find_vip_strict", "find_rare")
 
     if is_rare:
-        status_text = "💎 Ищу брендовые и крипто-юзернеймы..."
+        status_text = "💎 Ищу редкие 5-буквенные юзернеймы..."
     elif strict:
-        status_text = "🛡 Идет сильная проверка 5-букв (без аукциона)..."
+        status_text = "🛡️ Идет сильная проверка 5-букв (без аукциона)..."
     elif not is_free:
         status_text = "⚡ Идет обычная проверка 5-букв..."
     else:
@@ -188,9 +190,9 @@ async def cb_search(c: types.CallbackQuery):
     nicks = await find_nicks(random.choice([6, 7]) if is_free else 5, strict=strict, rare=is_rare)
 
     if not nicks:
-        return await c.message.edit_text("😔 Ничего не нашлось, нажмите ещё раз!", reply_markup=menu(c.from_user.id in vip_users))
+        return await c.message.edit_text("😔 Ничего не нашлось, нажмите еще раз!", reply_markup=menu(c.from_user.id in vip_users))
 
-    header = "💎 **Брендовые свободные ники (нажми чтобы скопировать):**" if is_rare else "✨ **Свободные ники (нажми чтобы скопировать):**"
+    header = "💎 **Редкие 5-буквенные ники (нажми чтобы скопировать):**" if is_rare else "✨ **Свободные ники (нажми чтобы скопировать):**"
     await c.message.edit_text(
         f"{header}\n\n" + "\n".join(f"• `{n}`" for n in nicks),
         parse_mode="Markdown",
