@@ -57,8 +57,7 @@ async def chk_nick(s: aiohttp.ClientSession, nick: str, strict: bool = False, ul
                 if r.status != 200:
                     return False
                 t_html = (await r.text()).lower()
-                bad_tme = ('tgme_page_title', 'tgme_page_extra', 'tgme_page_photo', 'tgme_action_button_new')
-                if any(tag in t_html for tag in bad_tme):
+                if 'class="tgme_page_title"' in t_html or 'class="tgme_page_extra"' in t_html:
                     return False
         except Exception:
             return False
@@ -70,10 +69,9 @@ async def chk_nick(s: aiohttp.ClientSession, nick: str, strict: bool = False, ul
                 if r.status != 200:
                     return False
                 h = (await r.text()).lower()
-                bad_frag = ("tm-status-avail", "tm-status-taken", "place a bid", "buy now", "sold", "on auction")
-                if any(word in h for word in bad_frag):
+                if "tm-status-avail" in h or "tm-status-taken" in h or "place a bid" in h or "buy now" in h:
                     return False
-                if ultra and 'tm-status-unavail">unavailable<' not in h:
+                if ultra and "tm-status-unavail" not in h:
                     return False
         except Exception:
             return False
