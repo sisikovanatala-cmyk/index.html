@@ -19,26 +19,27 @@ RARE_V = list("aeio")
 
 def make_word(n: int, rare: bool = False) -> str:
     if rare:
-        # Генерация редких 5-буквенных ников (повторы, зеркала, чистые бренды от 20 TON)
+        # Реалистичные дорогие 5-буквенные паттерны (парные повторы, звучные бренды, крипто-основы)
         mode = random.random()
         c1 = random.choice(RARE_C)
         c2 = random.choice([c for c in RARE_C if c != c1])
+        c3 = random.choice([c for c in BRAND_C2 if c not in (c1, c2)])
         v1 = random.choice(RARE_V)
         v2 = random.choice([v for v in RARE_V if v != v1])
 
-        if mode < 0.35:
-            # Тройной повтор согласной: lllal, kkkok, vvvav
-            return f"{c1}{c1}{c1}{v1}{c1}"
-        elif mode < 0.65:
-            # Зеркальные / чередующиеся: lalal, kokok, tetet
-            return f"{c1}{v1}{c1}{v1}{c1}"
-        elif mode < 0.85:
-            # Двойные слоги: kakol, mimar, nones
-            return f"{c1}{v1}{c1}{v2}{c2}"
-        else:
-            # Чистое 5-буквенное брендовое слово без мусорных букв: laron, kamil, melos
-            c3 = random.choice([c for c in BRAND_C2 if c not in (c1, c2)])
+        if mode < 0.25:
+            # Зеркальные и повторы: lalal, kakol, vavav
+            return f"{c1}{v1}{c1}{v2}{c1}"
+        elif mode < 0.50:
+            # Двойная согласная в середине: kallo, mivva, tonna
+            return f"{c1}{v1}{c2}{c2}{v2}"
+        elif mode < 0.75:
+            # Чистое 5-буквенное брендовое слово: laron, kamil, melos
             return f"{c1}{v1}{c2}{v2}{c3}"
+        else:
+            # Редкий 5-буквенный крипто-стиль: tonal, vipor, zenes
+            prefix = random.choice(["ton", "vip", "pro", "lux", "zen", "neo", "sky", "top", "fox", "rex", "max", "bit"])
+            return f"{prefix}{v1}{c1}"
 
     if n == 5:
         while True:
@@ -91,13 +92,13 @@ async def chk_nick(s: aiohttp.ClientSession, nick: str, strict: bool = False, ul
 
 async def find_nicks(length: int, strict: bool = False, rare: bool = False) -> list[str]:
     found = []
-    attempts = 60 if rare else (15 if strict else 10)
+    attempts = 50 if rare else (15 if strict else 10)
     batch_size = 20 if rare else 12
     target_count = 3 if rare else 4
     async with aiohttp.ClientSession(headers={"User-Agent": "Mozilla/5.0"}) as s:
         for _ in range(attempts):
             cands = list({make_word(length, rare=rare) for _ in range(batch_size)})
-            res = await asyncio.gather(*(chk_nick(s, c, strict=strict, ultra=rare) for c in cands))
+            res = await asyncio.gather(*(chk_nick(s, c, strict=strict, ultra=False) for c in cands))
             for c, ok in zip(cands, res):
                 if ok and c not in found:
                     found.append(c)
