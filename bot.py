@@ -239,4 +239,39 @@ async def pre_q(q: types.PreCheckoutQuery):
 async def ok_pay(m: types.Message):
     vip_users.add(m.from_user.id)
     paid_users.add(m.from_user.id)
-    save_data()
+    save_data()    await m.answer("🎉 **VIP активирован!** Теперь доступен поиск 5-буквенных ников.", parse_mode="Markdown", reply_markup=menu(True))
+
+@dp.callback_query(F.data.in_({"find_free", "find_vip", "find_vip_strict"}))
+async def cb_search(c: types.CallbackQuery):
+    if c.data != "find_free" and c.from_user.id not in vip_users:
+        return await c.answer("❌ Нет VIP!", show_alert=True)
+    w = check_cd(c.from_user.id)
+    if w > 0:
+        return await c.answer(f"⏳ Подождите {w} сек.!", show_alert=True)
+
+    await c.answer()
+    is_free = c.data == "find_free"
+    strict = c.data == "find_vip_strict"
+    if strict:
+        status = "🛡️ Ищу 100% свободные 5-буквенные ники (проверка Fragment)..."
+    elif not is_free:
+        status = "⚡ Идет быстрый поиск 5-букв..."
+    else:
+        status = "🔍 Сканирую базу (6-7 букв)..."
+
+    await c.message.edit_text(status)
+    nick_len = random.choice((6, 7)) if is_free else 5
+    nicks = await find_nicks(nick_len, strict=strict)
+    if not nicks:
+        return await c.message.edit_text("😔 Ничего не нашлось, нажмите еще раз!", reply_markup=menu(c.from_user.id in vip_users))
+
+    header = "✨ **Свободные ники (нажми чтобы скопировать):**\n\n"
+    body = "\n".join(f"• `{n}`" for n in nicks)
+    await c.message.edit_text(header + body, parse_mode="Markdown", reply_markup=menu(c.from_user.id in vip_users))
+
+async def main():
+    await bot.delete_webhook(drop_pending_updates=True)
+    await dp.start_polling(bot)
+
+asyncio.run(main())
+
