@@ -4,64 +4,109 @@ from aiogram.filters import Command, CommandStart
 from aiogram.types import InlineKeyboardButton as Btn, InlineKeyboardMarkup as Kb, LabeledPrice
 
 BOT_TOKEN, SPONSORS = os.getenv("BOT_TOKEN", ""), []
-S, BT, DM = chr(47), chr(96), chr(128142)
-WEBAPP_URL = f"https:{S}{S}sisikovanatala-cmyk.github.io{S}index.html{S}"
-REF_GOAL, COOLDOWN, ADMIN_IDS = 3, 10, {7308049934}
+SEP = chr(47)
+REF_GOAL, COOLDOWN, ADMIN_IDS = 3, 10, (7308049934,)
 logging.basicConfig(level=logging.INFO)
 bot, dp = Bot(token=BOT_TOKEN), Dispatcher()
 vip_users, known_users, paid_users, referrals, last_search = {7308049934}, {7308049934}, set(), {}, {}
 CONS, VOWS, HARD = list("bcdfghjklmnpqrstvwxz"), list("aeiouy"), set("qwxzy")
+CLEAN_CONS = [c for c in CONS if c not in HARD]
+CLEAN_VOWS = [v for v in VOWS if v not in HARD]
 
-def make_word(n: int) -> str:
+def make_word(n: int, rare: bool = False) -> str:
+    if rare:
+        c1, c2, c3 = random.sample(CLEAN_CONS, 3)
+        v1, v2 = random.sample(CLEAN_VOWS, 2)
+        patterns = [
+            f"{c1}{v1}{c2}{v1}{c1}",
+            f"{c1}{v1}{c1}{v1}{c2}",
+            f"{c1}{c1}{v1}{c2}{c2}",
+            f"{c1}{v1}{v1}{c2}{c1}",
+            f"{c1}{v1}{c2}{v2}{c1}",
+            f"{v1}{c1}{v2}{c1}{v1}",
+        ]
+        return random.choice(patterns)
     if n == 5:
         while True:
-            w = f"{random.choice(CONS)}{random.choice(VOWS)}{random.choice(CONS)}{random.choice(VOWS)}{random.choice(CONS)}" if random.random() < 0.25 else "".join(random.choice(CONS if i % 2 == 0 else VOWS) for i in range(5))
-            if sum(1 for c in w if c in HARD) <= 2: return w
+            w = f"{random.choice(CONS)}{random.choice(VOWS)}{random.choice(CONS)}{random.choice(VOWS)}{random.choice(CONS)}"
+            if sum(1 for c in w if c in HARD) <= 2:
+                return w
     b = "".join(random.choice(CONS if i % 2 == 0 else VOWS) for i in range(n))
     return b[:(p := random.randint(2, n - 2))] + "_" + b[p + 1:] if random.random() < 0.75 else b
 
-async def chk_nick(s: aiohttp.ClientSession, nick: str, strict: bool) -> bool:
+async def chk_nick(s: aiohttp.ClientSession, nick: str, strict: bool = False, ultra: bool = False) -> bool:
     try:
         await bot.get_chat(f"@{nick}")
         return False
     except Exception as e:
         err = str(e).lower()
-        if "chat not found" not in err and "username not occupied" not in err: return False
-    if strict:
+        if "chat not found" not in err and "username not occupied" not in err:
+            return False
+
+    if ultra:
         try:
-            async with s.get(f"https:{S}{S}fragment.com{S}username{S}{nick}", timeout=aiohttp.ClientTimeout(total=6)) as r:
-                if r.status != 200: return False
+            t_url = f"https:{SEP}{SEP}t.me{SEP}{nick}"
+            async with s.get(t_url, timeout=aiohttp.ClientTimeout(total=5)) as r:
+                if r.status != 200:
+                    return False
+                t_html = (await r.text()).lower()
+                if 'class="tgme_page_title"' in t_html or 'tgme_page_extra' in t_html:
+                    return False
+        except Exception:
+            return False
+
+    if strict or ultra:
+        try:
+            f_url = f"https:{SEP}{SEP}fragment.com{SEP}username{SEP}{nick}"
+            async with s.get(f_url, timeout=aiohttp.ClientTimeout(total=6)) as r:
+                if r.status != 200:
+                    return False
                 h = (await r.text()).lower()
-                if "tm-status-avail" in h or "tm-status-taken" in h or "place a bid" in h or "buy now" in h: return False
-        except Exception: return False
+                if "tm-status-avail" in h or "tm-status-taken" in h or "place a bid" in h or "buy now" in h:
+                    return False
+                if ultra and "tm-status-unavail" not in h:
+                    return False
+        except Exception:
+            return False
     return True
 
-async def find_nicks(length: int, strict: bool = False) -> list[str]:
+async def find_nicks(length: int, strict: bool = False, rare: bool = False) -> list[str]:
     found = []
+    attempts = 25 if rare else (15 if strict else 8)
     async with aiohttp.ClientSession(headers={"User-Agent": "Mozilla/5.0"}) as s:
-        for _ in range(15 if strict else 8):
-            cands = list({make_word(length) for _ in range(10)})
-            res = await asyncio.gather(*(chk_nick(s, c, strict) for c in cands))
+        for _ in range(attempts):
+            cands = list({make_word(length, rare=rare) for _ in range(12)})
+            res = await asyncio.gather(*(chk_nick(s, c, strict=strict, ultra=rare) for c in cands))
             for c, ok in zip(cands, res):
                 if ok and c not in found:
                     found.append(c)
-                    if len(found) >= 4: return found
+                    if len(found) >= 4:
+                        return found
             await asyncio.sleep(0.3)
     return found
 
 def check_cd(uid: int) -> int:
-    if uid in ADMIN_IDS: return 0
-    if (p := time.time() - last_search.get(uid, 0)) < COOLDOWN: return int(COOLDOWN - p) + 1
+    if uid in ADMIN_IDS:
+        return 0
+    if (p := time.time() - last_search.get(uid, 0)) < COOLDOWN:
+        return int(COOLDOWN - p) + 1
     last_search[uid] = time.time()
     return 0
 
 def menu(vip: bool = False) -> Kb:
-    rows = [[Btn(text="🔍 Найти ник (6-7 букв)", callback_data="find_free")]] + ([[Btn(text="⚡ Обычная проверка 5-букв", callback_data="find_vip")], [Btn(text="🛡 Сильная проверка 5-букв", callback_data="find_vip_strict")]] if vip else [[Btn(text=f"{DM} Купить VIP (5-букв)", callback_data="buy_vip")], [Btn(text=f"🎁 Пригласить {REF_GOAL} друзей", callback_data="ref_info")]]) + [[Btn(text="🌐 Открыть сканер NickRadar", web_app=types.WebAppInfo(url=f"{WEBAPP_URL}?vip={int(vip)}"))]]
+    rows = [[Btn(text="🆓 Найти ник (6-7 букв)", callback_data="find_free")]]
+    if vip:
+        rows.append([Btn(text="⚡ Обычная проверка 5-букв", callback_data="find_vip")])
+        rows.append([Btn(text="🛡 Сильная проверка 5-букв", callback_data="find_vip_strict")])
+        rows.append([Btn(text="💎 Редкие юзернеймы", callback_data="find_rare")])
+    else:
+        rows.append([Btn(text="👑 Купить VIP (50 ⭐)", callback_data="buy_vip")])
     return Kb(inline_keyboard=rows)
 
 @dp.message(Command("stats"))
 async def cmd_stats(m: types.Message):
-    if m.from_user.id in ADMIN_IDS: await m.answer(f"📊 Всего: **{len(known_users)}** | {DM} VIP: **{len(vip_users)}** | ⭐ Оплат: **{len(paid_users)}**", parse_mode="Markdown")
+    if m.from_user.id in ADMIN_IDS:
+        await m.answer(f"📊 Всего: **{len(known_users)}** | 👑 VIP: **{len(vip_users)}** | 💎 Оплат: **{len(paid_users)}**", parse_mode="Markdown")
 
 @dp.message(CommandStart())
 async def cmd_start(m: types.Message):
@@ -69,34 +114,71 @@ async def cmd_start(m: types.Message):
     if uid not in known_users:
         known_users.add(uid)
         if len(args) > 1 and args[1].isdigit() and int(args[1]) != uid:
-            s = referrals.setdefault(inv := int(args[1]), set()); s.add(uid)
-            if len(s) >= REF_GOAL and inv not in vip_users: vip_users.add(inv)
+            s = referrals.setdefault(inv := int(args[1]), set())
+            s.add(uid)
+            if len(s) >= REF_GOAL and inv not in vip_users:
+                vip_users.add(inv)
     await m.answer("📡 **NickRadar** — поиск свободных юзернеймов!\n\nВыберите действие:", parse_mode="Markdown", reply_markup=menu(uid in vip_users))
 
 @dp.callback_query(F.data.in_({"ref_info", "back_main", "buy_vip"}))
 async def cb_nav(c: types.CallbackQuery):
     if c.data == "buy_vip":
-        await c.message.answer_invoice(title=f"{DM} VIP NickRadar", description="Поиск 5-буквенных ников", payload="vip", currency="XTR", prices=[LabeledPrice(label="VIP", amount=50)]); return await c.answer()
-    txt = f"🎁 **VIP за друзей!**\nСсылка:\n{BT}https:{S}{S}t.me{S}{(await bot.get_me()).username}?start={c.from_user.id}{BT}\nПриглашено: **{len(referrals.get(c.from_user.id, set()))}/{REF_GOAL}**" if c.data == "ref_info" else "📡 **NickRadar** — поиск свободных юзернеймов!\n\nВыберите действие:"
-    await c.message.edit_text(txt, parse_mode="Markdown", reply_markup=Kb(inline_keyboard=[[Btn(text="🔙 Назад", callback_data="back_main")]]) if c.data == "ref_info" else menu(c.from_user.id in vip_users))
+        await c.message.answer_invoice(
+            title="👑 VIP NickRadar",
+            description="Поиск 5-буквенных и редких ников (оценка от 10 TON)",
+            payload="vip",
+            currency="XTR",
+            prices=[LabeledPrice(label="VIP доступ", amount=50)]
+        )
+    else:
+        await c.message.edit_text("📡 **NickRadar** — поиск свободных юзернеймов!\n\nВыберите действие:", parse_mode="Markdown", reply_markup=menu(c.from_user.id in vip_users))
+    await c.answer()
 
 @dp.pre_checkout_query()
-async def pre_q(q: types.PreCheckoutQuery): await q.answer(ok=True)
+async def pre_q(q: types.PreCheckoutQuery):
+    await q.answer(ok=True)
 
 @dp.message(F.successful_payment)
 async def ok_pay(m: types.Message):
-    vip_users.add(m.from_user.id); paid_users.add(m.from_user.id)
-    await m.answer(f"🎉 **{DM} VIP активирован!**", parse_mode="Markdown", reply_markup=menu(True))
+    vip_users.add(m.from_user.id)
+    paid_users.add(m.from_user.id)
+    await m.answer("🎉 **VIP активирован!** Теперь доступны сильная проверка и редкие юзернеймы.", parse_mode="Markdown", reply_markup=menu(True))
 
-@dp.callback_query(F.data.in_({"find_free", "find_vip", "find_vip_strict"}))
+@dp.callback_query(F.data.in_({"find_free", "find_vip", "find_vip_strict", "find_rare"}))
 async def cb_search(c: types.CallbackQuery):
-    if c.data != "find_free" and c.from_user.id not in vip_users: return await c.answer("❌ Нет VIP!", show_alert=True)
-    if (w := check_cd(c.from_user.id)) > 0: return await c.answer(f"⏳ Подождите {w} сек.!", show_alert=True)
-    strict, is_free = c.data == "find_vip_strict", c.data == "find_free"
-    await c.message.edit_text("🛡 Идёт сильная проверка 5-букв (без аукционов)..." if strict else ("🔍 Сканирую базу (6-7 букв)..." if is_free else "⚡ Ищу 5-буквенные ники..."))
-    if not (nicks := await find_nicks(random.choice([6, 7]) if is_free else 5, strict)):
-        return await c.message.edit_text("😔 Ничего не нашлось, нажмите ещё раз!", reply_markup=menu(c.from_user.id in vip_users))
-    await c.message.edit_text(f"✨ **Свободные ники:**\n\n" + "\n".join(f"- {BT}{n}{BT}" for n in nicks), parse_mode="Markdown", reply_markup=menu(c.from_user.id in vip_users))
+    if c.data != "find_free" and c.from_user.id not in vip_users:
+        return await c.answer("❌ Нет VIP!", show_alert=True)
+    if (w := check_cd(c.from_user.id)) > 0:
+        return await c.answer(f"⏳ Подождите {w} сек.!", show_alert=True)
 
-async def main(): await dp.start_polling(bot)
+    await c.answer()
+    is_free = c.data == "find_free"
+    is_rare = c.data == "find_rare"
+    strict = c.data in ("find_vip_strict", "find_rare")
+
+    if is_rare:
+        status_text = "💎 Ищу редкие 5-букв с тройной проверкой (Telegram + Web + Fragment)..."
+    elif strict:
+        status_text = "🛡 Идет сильная проверка 5-букв (без аукциона)..."
+    elif not is_free:
+        status_text = "⚡ Идет обычная проверка 5-букв..."
+    else:
+        status_text = "🔍 Сканирую базу (6-7 букв)..."
+
+    await c.message.edit_text(status_text)
+    nicks = await find_nicks(random.choice([6, 7]) if is_free else 5, strict=strict, rare=is_rare)
+
+    if not nicks:
+        return await c.message.edit_text("😔 Ничего не нашлось, нажмите еще раз!", reply_markup=menu(c.from_user.id in vip_users))
+
+    header = "💎 **Редкие свободные юзернеймы (от 10 TON):**" if is_rare else "✨ **Свободные ники:**"
+    await c.message.edit_text(
+        f"{header}\n\n" + "\n".join(f"• `@{n}`" for n in nicks),
+        parse_mode="Markdown",
+        reply_markup=menu(c.from_user.id in vip_users)
+    )
+
+async def main():
+    await dp.start_polling(bot)
+
 asyncio.run(main())
