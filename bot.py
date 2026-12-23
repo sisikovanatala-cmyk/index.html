@@ -3,7 +3,7 @@ from aiogram import Bot, Dispatcher, F, types
 from aiogram.filters import Command, CommandStart
 from aiogram.types import InlineKeyboardButton as Btn, InlineKeyboardMarkup as Kb, LabeledPrice
 
-BOT_TOKEN, SPONSORS = os.getenv("BOT_TOKEN", ""), []
+BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 SEP = chr(47)
 REF_GOAL, COOLDOWN, ADMIN_IDS = 3, 10, (7308049934,)
 logging.basicConfig(level=logging.INFO)
@@ -57,7 +57,7 @@ async def chk_nick(s: aiohttp.ClientSession, nick: str, strict: bool = False, ul
                 if r.status != 200:
                     return False
                 t_html = (await r.text()).lower()
-                if 'class="tgme_page_title"' in t_html or 'class="tgme_page_extra"' in t_html:
+                if "tgme_page_title" in t_html or "tgme_page_extra" in t_html:
                     return False
         except Exception:
             return False
@@ -190,4 +190,5 @@ async def cb_search(c: types.CallbackQuery):
 async def main():
     await dp.start_polling(bot)
 
-asyncio.run(main())
+if __name__ == "__main__":
+    asyncio.run(main())
