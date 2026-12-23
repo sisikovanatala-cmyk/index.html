@@ -22,10 +22,7 @@ def make_word(n: int, rare: bool = False) -> str:
             f"{c1}{v1}{c1}{v1}{c2}",
             f"{c1}{v1}{c2}{v2}{c1}",
             f"{v1}{c1}{v2}{c1}{v1}",
-            f"{c1}{v1}_{c1}{v1}",
-            f"{c1}{c1}_{v1}{v1}",
-            f"{c1}_{v1}{c2}{v1}",
-            f"{c1}{v1}{c2}_{v1}",
+            f"{c1}{v1}{c2}{v1}{c3}",
         ]
         return random.choice(patterns)
     if n == 5:
@@ -79,9 +76,9 @@ async def chk_nick(s: aiohttp.ClientSession, nick: str, strict: bool = False, ul
 
 async def find_nicks(length: int, strict: bool = False, rare: bool = False) -> list[str]:
     found = []
-    attempts = 30 if rare else (15 if strict else 10)
+    attempts = 45 if rare else (15 if strict else 10)
     batch_size = 20 if rare else 12
-    target_count = 3 if rare else 4
+    target_count = 2 if rare else 4
     async with aiohttp.ClientSession(headers={"User-Agent": "Mozilla/5.0"}) as s:
         for _ in range(attempts):
             cands = list({make_word(length, rare=rare) for _ in range(batch_size)})
@@ -166,7 +163,7 @@ async def cb_search(c: types.CallbackQuery):
     strict = c.data in ("find_vip_strict", "find_rare")
 
     if is_rare:
-        status_text = "💎 Быстрый поиск редких 5-символьных ников..."
+        status_text = "💎 Ищу редкие чистые 5-букв (без подчёркиваний)..."
     elif strict:
         status_text = "🛡 Идет сильная проверка 5-букв (без аукциона)..."
     elif not is_free:
@@ -180,7 +177,7 @@ async def cb_search(c: types.CallbackQuery):
     if not nicks:
         return await c.message.edit_text("😔 Ничего не нашлось, нажмите ещё раз!", reply_markup=menu(c.from_user.id in vip_users))
 
-    header = "💎 **Редкие свободные ники (нажми чтобы скопировать):**" if is_rare else "✨ **Свободные ники (нажми чтобы скопировать):**"
+    header = "💎 **Редкие свободные 5-букв (нажми чтобы скопировать):**" if is_rare else "✨ **Свободные ники (нажми чтобы скопировать):**"
     await c.message.edit_text(
         f"{header}\n\n" + "\n".join(f"• `{n}`" for n in nicks),
         parse_mode="Markdown",
