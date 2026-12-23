@@ -66,7 +66,7 @@ async def chk_nick(s: aiohttp.ClientSession, nick: str, strict: bool = False, ul
     if ultra or need_web_fallback:
         try:
             t_url = f"https:{SEP}{SEP}t.me{SEP}{nick}"
-            async with s.get(t_url, timeout=aiohttp.ClientTimeout(total=4)) as r:
+            async with s.get(t_url, timeout=aiohttp.ClientTimeout(total=2)) as r:
                 if r.status != 200:
                     return False
                 t_html = (await r.text()).lower()
@@ -78,7 +78,7 @@ async def chk_nick(s: aiohttp.ClientSession, nick: str, strict: bool = False, ul
     if strict or ultra:
         try:
             f_url = f"https:{SEP}{SEP}fragment.com{SEP}username{SEP}{nick}"
-            async with s.get(f_url, timeout=aiohttp.ClientTimeout(total=5)) as r:
+            async with s.get(f_url, timeout=aiohttp.ClientTimeout(total=2)) as r:
                 if r.status != 200:
                     return False
                 h = (await r.text()).lower()
@@ -92,8 +92,8 @@ async def chk_nick(s: aiohttp.ClientSession, nick: str, strict: bool = False, ul
 
 async def find_nicks(length: int, strict: bool = False, rare: bool = False) -> list[str]:
     found = []
-    attempts = 50 if rare else (15 if strict else 10)
-    batch_size = 20 if rare else 12
+    attempts = 12 if rare else (10 if strict else 8)
+    batch_size = 10 if rare else 12
     target_count = 3 if rare else 4
     async with aiohttp.ClientSession(headers={"User-Agent": "Mozilla/5.0"}) as s:
         for _ in range(attempts):
@@ -104,7 +104,7 @@ async def find_nicks(length: int, strict: bool = False, rare: bool = False) -> l
                     found.append(c)
                     if len(found) >= target_count:
                         return found
-            await asyncio.sleep(0.15)
+            await asyncio.sleep(0.2)
     return found
 
 def check_cd(uid: int) -> int:
