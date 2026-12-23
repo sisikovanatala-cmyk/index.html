@@ -13,7 +13,12 @@ def load_data():
         try:
             with open(DATA_FILE, "r", encoding="utf-8") as f:
                 d = json.load(f)
-                return set(d.get("vip", ())) | ADMIN_IDS, set(d.get("known", ())) | ADMIN_IDS, set(d.get("paid", ())), {int(k): set(v) for k, v in d.get("refs", {}).items()}
+                return (
+                    set(d.get("vip", ())) | ADMIN_IDS,
+                    set(d.get("known", ())) | ADMIN_IDS,
+                    set(d.get("paid", ())),
+                    {int(k): set(v) for k, v in d.get("refs", {}).items()}
+                )
         except Exception:
             pass
     return set(ADMIN_IDS), set(ADMIN_IDS), set(), {}
@@ -21,7 +26,12 @@ def load_data():
 def save_data():
     try:
         with open(DATA_FILE, "w", encoding="utf-8") as f:
-            json.dump({"vip": list(vip_users), "known": list(known_users), "paid": list(paid_users), "refs": {str(k): list(v) for k, v in referrals.items()}}, f)
+            json.dump({
+                "vip": list(vip_users),
+                "known": list(known_users),
+                "paid": list(paid_users),
+                "refs": {str(k): list(v) for k, v in referrals.items()}
+            }, f)
     except Exception:
         pass
 
@@ -40,7 +50,10 @@ async def has_valid_gift(user_id: int) -> bool:
                 data = await r.json()
                 if not data.get("ok"):
                     return False
-                return any(g.get("type") == "unique" or g.get("gift", {}).get("star_count", 0) >= 15 for g in data.get("result", {}).get("gifts", ()))
+                for g in data.get("result", {}).get("gifts", ()):
+                    if g.get("type") == "unique" or g.get("gift", {}).get("star_count", 0) >= 15:
+                        return True
+                return False
     except Exception:
         return False
 
@@ -119,11 +132,14 @@ def check_cd(uid: int) -> int:
     return 0
 
 def menu(vip: bool = False) -> Kb:
-    rows = list((list((Btn(text="🆓 Найти ник (6-7 букв)", callback_data="find_free"),)),))
+    rows = [[Btn(text="🆓 Найти ник (6-7 букв)", callback_data="find_free")]]
     if vip:
-        rows.extend((list((Btn(text="⚡ Обычная проверка 5-букв", callback_data="find_vip"),)), list((Btn(text="🛡️ Сильная проверка 5-букв", callback_data="find_vip_strict"),)), list((Btn(text="💎 Редкие юзернеймы", callback_data="find_rare"),))))
+        rows.append([Btn(text="⚡ Обычная проверка 5-букв", callback_data="find_vip")])
+        rows.append([Btn(text="🛡️ Сильная проверка 5-букв", callback_data="find_vip_strict")])
+        rows.append([Btn(text="💎 Редкие юзернеймы", callback_data="find_rare")])
     else:
-        rows.extend((list((Btn(text="👑 Купить VIP (50 ⭐)", callback_data="buy_vip"),)), list((Btn(text="🎁 Бесплатный VIP за друзей", callback_data="ref_info"),))))
+        rows.append([Btn(text="👑 Купить VIP (50 ⭐)", callback_data="buy_vip")])
+        rows.append([Btn(text="🎁 Бесплатный VIP за друзей", callback_data="ref_info")])
     return Kb(inline_keyboard=rows)
 
 @dp.message(Command("stats"))
@@ -171,12 +187,12 @@ async def cmd_start(m: types.Message):
 @dp.callback_query(F.data.in_({"ref_info", "back_main", "buy_vip"}))
 async def cb_nav(c: types.CallbackQuery):
     if c.data == "buy_vip":
-        await c.message.answer_invoice(title="👑 VIP NickRadar", description="Поиск 5-буквенных и редких ников (оценка от 10 TON)", payload="vip", currency="XTR", prices=list((LabeledPrice(label="VIP доступ", amount=50),)))
+        await c.message.answer_invoice(title="👑 VIP NickRadar", description="Поиск 5-буквенных и редких ников (оценка от 10 TON)", payload="vip", currency="XTR", prices=[LabeledPrice(label="VIP доступ", amount=50)])
     elif c.data == "ref_info":
         me = await bot.get_me()
         cnt = len(referrals.get(c.from_user.id, set()))
         link = f"https:{SEP}{SEP}t.me{SEP}{me.username}?start={c.from_user.id}"
-        kb = Kb(inline_keyboard=list((list((Btn(text="🔙 Назад", callback_data="back_main"),)),)))
+        kb = Kb(inline_keyboard=[[Btn(text="🔙 Назад", callback_data="back_main")]])
         await c.message.edit_text(f"🎁 **Бесплатный VIP за друзей**\n\nПригласи **{REF_GOAL} друзей** по ссылке, и VIP откроется навсегда!\n\n🛡️ **Защита от накрутки:** после набора 3/3 бот проверит всех — у каждого должен быть открытый подарок (от Мишки за 15 ⭐ до Пепе).\n\n📊 Прогресс: **{cnt}/{REF_GOAL}**\n🔗 Ссылка (нажми чтобы скопировать):\n`{link}`", parse_mode="Markdown", reply_markup=kb)
     else:
         await c.message.edit_text("💎 **NickRadar** — поиск свободных юзернеймов!\n\nВыберите действие:", parse_mode="Markdown", reply_markup=menu(c.from_user.id in vip_users))
@@ -210,6 +226,8 @@ async def cb_search(c: types.CallbackQuery):
     await c.message.edit_text(f"{header}\n\n" + "\n".join(f"• `{n}`" for n in nicks), parse_mode="Markdown", reply_markup=menu(c.from_user.id in vip_users))
 
 async def main():
+    await bot.delete_webhook(drop_pending_updates=True)
     await dp.start_polling(bot)
 
-asyncio.run(main())
+if __name__ == "__main__":
+    asyncio.run(main())
