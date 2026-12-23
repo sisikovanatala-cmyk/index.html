@@ -11,34 +11,36 @@ bot, dp = Bot(token=BOT_TOKEN), Dispatcher()
 vip_users, known_users, paid_users, referrals, last_search = {7308049934}, {7308049934}, set(), {}, {}
 CONS, VOWS, HARD = list("bcdfghjklmnpqrstvwxz"), list("aeiouy"), set("qwxzy")
 
-BRAND_C1 = list("bdfgklmnprstv")
+BRAND_C1 = list("bdfghjklmnprstvwz")
 BRAND_C2 = list("klmnprstvz")
 BRAND_V = list("aeiou")
-RARE_C = list("klmnprstv")
-RARE_V = list("aeio")
+RARE_C = list("bcdfghjklmnprstvz")
+RARE_V = list("aeiou")
+TAILS = ["ex", "ox", "ix", "on", "ar", "us", "is", "al", "el", "ax", "en", "in", "an", "or", "er"]
 
 def make_word(n: int, rare: bool = False) -> str:
     if rare:
-        # Реалистичные дорогие 5-буквенные паттерны (парные повторы, звучные бренды, крипто-основы)
+        # Разнообразные 5-буквенные паттерны (повторы, бренды, крипто-основы)
         mode = random.random()
         c1 = random.choice(RARE_C)
         c2 = random.choice([c for c in RARE_C if c != c1])
-        c3 = random.choice([c for c in BRAND_C2 if c not in (c1, c2)])
+        c3 = random.choice([c for c in BRAND_C1 if c not in (c1, c2)])
         v1 = random.choice(RARE_V)
         v2 = random.choice([v for v in RARE_V if v != v1])
 
-        if mode < 0.25:
+        if mode < 0.20:
             # Зеркальные и повторы: lalal, kakol, vavav
             return f"{c1}{v1}{c1}{v2}{c1}"
-        elif mode < 0.50:
-            # Двойная согласная в середине: kallo, mivva, tonna
-            return f"{c1}{v1}{c2}{c2}{v2}"
-        elif mode < 0.75:
-            # Чистое 5-буквенное брендовое слово: laron, kamil, melos
-            return f"{c1}{v1}{c2}{v2}{c3}"
+        elif mode < 0.40:
+            # Двойная согласная или гласная: kallo, mivva, baalx
+            return f"{c1}{v1}{c2}{c2}{v2}" if random.random() < 0.5 else f"{c1}{v1}{v1}{c2}{c3}"
+        elif mode < 0.70:
+            # Брендовый 5-буквенный ник с редким хвостом: velox, karon, zomir
+            tail = random.choice(TAILS)
+            return f"{c1}{v1}{c2}{tail}"
         else:
-            # Редкий 5-буквенный крипто-стиль: tonal, vipor, zenes
-            prefix = random.choice(["ton", "vip", "pro", "lux", "zen", "neo", "sky", "top", "fox", "rex", "max", "bit"])
+            # Крипто-основа на 5 букв: tonal, vipor, zenes, luxor
+            prefix = random.choice(["ton", "vip", "pro", "lux", "zen", "neo", "sky", "top", "fox", "rex", "max", "bit", "pay", "sol", "eth"])
             return f"{prefix}{v1}{c1}"
 
     if n == 5:
@@ -49,7 +51,7 @@ def make_word(n: int, rare: bool = False) -> str:
     b = "".join(random.choice(CONS if i % 2 == 0 else VOWS) for i in range(n))
     return b[:(p := random.randint(2, n - 2))] + "_" + b[p + 1:] if random.random() < 0.75 else b
 
-async def chk_nick(s: aiohttp.ClientSession, nick: str, strict: bool = False, ultra: bool = False) -> bool:
+async def chk_nick(s: aiohttp.ClientSession, nick: str, strict: bool = False) -> bool:
     if nick.startswith(("xx", "yy", "zz", "qq")) or "__" in nick or nick.endswith("_"):
         return False
     need_web_fallback = False
@@ -63,7 +65,7 @@ async def chk_nick(s: aiohttp.ClientSession, nick: str, strict: bool = False, ul
         elif "chat not found" not in err and "username not occupied" not in err:
             return False
 
-    if ultra or need_web_fallback:
+    if need_web_fallback:
         try:
             t_url = f"https:{SEP}{SEP}t.me{SEP}{nick}"
             async with s.get(t_url, timeout=aiohttp.ClientTimeout(total=2)) as r:
@@ -75,7 +77,7 @@ async def chk_nick(s: aiohttp.ClientSession, nick: str, strict: bool = False, ul
         except Exception:
             return False
 
-    if strict or ultra:
+    if strict:
         try:
             f_url = f"https:{SEP}{SEP}fragment.com{SEP}username{SEP}{nick}"
             async with s.get(f_url, timeout=aiohttp.ClientTimeout(total=2)) as r:
@@ -84,27 +86,25 @@ async def chk_nick(s: aiohttp.ClientSession, nick: str, strict: bool = False, ul
                 h = (await r.text()).lower()
                 if "tm-status-avail" in h or "tm-status-taken" in h or "place a bid" in h or "buy now" in h:
                     return False
-                if ultra and "tm-status-unavail" not in h:
-                    return False
         except Exception:
             return False
     return True
 
 async def find_nicks(length: int, strict: bool = False, rare: bool = False) -> list[str]:
     found = []
-    attempts = 12 if rare else (10 if strict else 8)
-    batch_size = 10 if rare else 12
+    attempts = 25 if rare else (12 if strict else 8)
+    batch_size = 15 if rare else 12
     target_count = 3 if rare else 4
     async with aiohttp.ClientSession(headers={"User-Agent": "Mozilla/5.0"}) as s:
         for _ in range(attempts):
             cands = list({make_word(length, rare=rare) for _ in range(batch_size)})
-            res = await asyncio.gather(*(chk_nick(s, c, strict=strict, ultra=False) for c in cands))
+            res = await asyncio.gather(*(chk_nick(s, c, strict=strict) for c in cands))
             for c, ok in zip(cands, res):
                 if ok and c not in found:
                     found.append(c)
                     if len(found) >= target_count:
                         return found
-            await asyncio.sleep(0.2)
+            await asyncio.sleep(0.1)
     return found
 
 def check_cd(uid: int) -> int:
