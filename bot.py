@@ -92,10 +92,7 @@ USER_AGENTS = [
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15",
     "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
-    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36",
 ]
-
-
 async def has_valid_gift(user_id: int) -> bool:
     url = f"https:{SEP}{SEP}api.telegram.org{SEP}bot{BOT_TOKEN}{SEP}getUserGifts"
     try:
@@ -237,8 +234,6 @@ async def is_completely_free(s: aiohttp.ClientSession, nick: str) -> bool:
 
     last_status_code = f"100% СВОБОДЕН (@{nick})"
     return True
-
-
 async def background_worker():
     global last_status_code
     connector = aiohttp.TCPConnector(limit=10)
@@ -301,3 +296,173 @@ def menu(vip: bool = False) -> Kb:
 @dp.message(Command("stats"))
 async def cmd_stats(m: types.Message):
     if m.from_user.id in ADMIN_IDS:
+        c_rare = len(nick_cache.get("rare", ()))
+        c_free = len(nick_cache.get("free", ()))
+        text = (
+            f"📊 Всего: **{len(known_users)}** | VIP: **{len(vip_users)}** | Оплат: **{len(paid_users)}**\n"
+            f"💎 Редкие 5-букв (100% свободные): **{c_rare}**\n"
+            f"📦 Обычные 6-7 букв: **{c_free}**\n"
+            f"📡 Статус: `{last_status_code}`"
+        )
+        await m.answer(text, parse_mode="Markdown")
+
+
+@dp.message(Command("clear_cache"))
+async def cmd_clear_cache(m: types.Message):
+    if m.from_user.id in ADMIN_IDS:
+        nick_cache["rare"].clear()
+        nick_cache["free"].clear()
+        save_cache()
+        await m.answer("🗑 Старая база очищена. Начинаю быстрый поиск 100% свободных редких ников.")
+
+
+@dp.message(CommandStart())
+async def cmd_start(m: types.Message):
+    uid = m.from_user.id
+    parts = m.text.split(maxsplit=1)
+    ref_arg = parts.pop() if len(parts) > 1 else ""
+    is_new = uid not in known_users
+    if is_new:
+        known_users.add(uid)
+        save_data()
+
+    if is_new and ref_arg.isdigit() and int(ref_arg) != uid:
+        inv = int(ref_arg)
+        s = referrals.setdefault(inv, set())
+        if uid not in s and inv not in vip_users:
+            s.add(uid)
+            save_data()
+            if len(s) < REF_GOAL:
+                try:
+                    await bot.send_message(
+                        inv,
+                        f"🎉 Новый друг перешёл по ссылке! Прогресс: **{len(s)}/{REF_GOAL}**.",
+                        parse_mode="Markdown",
+                    )
+                except Exception:
+                    pass
+            if len(s) >= REF_GOAL:
+                checks = await asyncio.gather(*(has_valid_gift(r) for r in s))
+                valid = {r for r, ok in zip(s, checks) if ok}
+                if len(valid) >= REF_GOAL:
+                    vip_users.add(inv)
+                    save_data()
+                    try:
+                        await bot.send_message(
+                            inv,
+                            "🎉 **Поздравляем!** Все 3 друга прошли проверку — **VIP активирован!**",
+                            parse_mode="Markdown",
+                        )
+                    except Exception:
+                        pass
+                if len(valid) < REF_GOAL:
+                    bad = len(s) - len(valid)
+                    referrals[inv] = valid
+                    save_data()
+                    try:
+                        msg = (
+                            f"❌ **Проверка 3/3 не пройдена**\n\n"
+                            f"• Без подарка: **{bad}** из 3 (нужен открытый подарок от Мишки за 15 ⭐ до Пепе).\n"
+                            f"• Текущий прогресс: **{len(valid)}/{REF_GOAL}**."
+                        )
+                        await bot.send_message(inv, msg, parse_mode="Markdown")
+                    except Exception:
+                        pass
+
+    await m.answer(
+        "🔍 **NickRadar** — поиск 100% свободных редких юзернеймов!\n\nВыберите действие:",
+        parse_mode="Markdown",
+        reply_markup=menu(uid in vip_users),
+    )
+
+
+@dp.callback_query(F.data.in_({"ref_info", "back_main", "buy_vip"}))
+async def cb_nav(c: types.CallbackQuery):
+    await c.answer()
+    if c.data == "buy_vip":
+        await c.message.answer_invoice(
+            title="👑 VIP NickRadar",
+            description="Доступ к поиску 100% свободных редких 5-буквенных юзернеймов.",
+            payload="vip",
+            currency="XTR",
+            prices=[LabeledPrice(label="VIP доступ", amount=50)],
+        )
+    elif c.data == "ref_info":
+        me = await bot.get_me()
+        cnt = len(referrals.get(c.from_user.id, set()))
+        link = f"https:{SEP}{SEP}t.me{SEP}{me.username}?start={c.from_user.id}"
+        kb = Kb(inline_keyboard=[[Btn(text="⬅️ Назад", callback_data="back_main")]])
+        msg = (
+            f"🎁 **Бесплатный VIP за друзей**\n\n"
+            f"• Пригласи **{REF_GOAL}** друзей по ссылке, и VIP откроется навсегда!\n"
+            f"• Защита от накрутки: после набора 3/3 бот проверит всех — у каждого должен быть открытый подарок (от Мишки за 15 ⭐).\n"
+            f"• Прогресс: **{cnt}/{REF_GOAL}**\n"
+            f"• Ссылка (нажми чтобы скопировать):\n{TICK}{link}{TICK}"
+        )
+        await c.message.edit_text(msg, parse_mode="Markdown", reply_markup=kb)
+    elif c.data == "back_main":
+        await c.message.edit_text(
+            "🔍 **NickRadar** — поиск 100% свободных редких юзернеймов!\n\nВыберите действие:",
+            parse_mode="Markdown",
+            reply_markup=menu(c.from_user.id in vip_users),
+        )
+
+
+@dp.pre_checkout_query()
+async def pre_q(q: types.PreCheckoutQuery):
+    await q.answer(ok=True)
+
+
+@dp.message(F.successful_payment)
+async def ok_pay(m: types.Message):
+    vip_users.add(m.from_user.id)
+    paid_users.add(m.from_user.id)
+    save_data()
+    await m.answer(
+        "🎉 **VIP активирован!** Теперь доступен поиск редких 5-буквенных ников.",
+        parse_mode="Markdown",
+        reply_markup=menu(True),
+    )
+
+
+@dp.callback_query(F.data.in_({"find_free", "find_rare"}))
+async def cb_search(c: types.CallbackQuery):
+    if c.data == "find_rare" and c.from_user.id not in vip_users:
+        return await c.answer("❌ Нет VIP!", show_alert=True)
+    w = check_cd(c.from_user.id)
+    if w > 0:
+        return await c.answer(f"⏳ Подождите {w} сек.!", show_alert=True)
+
+    await c.answer()
+    bucket = "rare" if c.data == "find_rare" else "free"
+    nicks = pop_from_cache(bucket, count=4)
+
+    if not nicks:
+        msg = (
+            f"⏳ База 100% свободных ников прямо сейчас собирается!\n"
+            f"Подождите 10–15 секунд и нажмите ещё раз.\n"
+            f"Последняя проверка: `{last_status_code}`"
+        )
+        return await c.message.edit_text(
+            msg,
+            parse_mode="Markdown",
+            reply_markup=menu(c.from_user.id in vip_users),
+        )
+
+    header = "💎 **Свободные юзернеймы (нажми чтобы скопировать):**\n\n"
+    body = "\n".join(f"• {TICK}@{n}{TICK}" for n in nicks)
+    await c.message.edit_text(
+        header + body,
+        parse_mode="Markdown",
+        reply_markup=menu(c.from_user.id in vip_users),
+    )
+
+
+async def main():
+    await bot.delete_webhook(drop_pending_updates=True)
+    asyncio.create_task(background_worker())
+    await dp.start_polling(bot)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
