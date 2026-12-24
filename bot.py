@@ -19,7 +19,7 @@ BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 SEP = chr(47)
 TICK = chr(96)
 UND = chr(95)
-REF_GOAL, COOLDOWN, ADMIN_IDS = 3, 3, {7388049934}
+REF_GOAL, COOLDOWN, ADMIN_IDS = 3, 3, {7308049934}
 DATA_FILE = "bot_data.json"
 CACHE_FILE = "free_nicks.json"
 
