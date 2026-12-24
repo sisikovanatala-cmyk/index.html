@@ -89,15 +89,12 @@ def make_word(n: int, strict: bool = False) -> str:
     v = lambda: random.choice(VOWS)
     if n == 5:
         while True:
-            if strict:
-                style = random.choice(("ccvcv", "cvccv", "cvcvc"))
-                if style == "ccvcv":
-                    w = f"{c()}{c()}{v()}{c()}{v()}"
-                if style == "cvccv":
-                    w = f"{c()}{v()}{c()}{c()}{v()}"
-                if style == "cvcvc":
-                    w = f"{c()}{v()}{c()}{v()}{c()}"
-            if not strict:
+            style = random.choice(("ccvcv", "cvccv", "cvcvc"))
+            if style == "ccvcv":
+                w = f"{c()}{c()}{v()}{c()}{v()}"
+            if style == "cvccv":
+                w = f"{c()}{v()}{c()}{c()}{v()}"
+            if style == "cvcvc":
                 w = f"{c()}{v()}{c()}{v()}{c()}"
             if sum(1 for ch in w if ch in HARD) <= 1:
                 return w
@@ -110,22 +107,24 @@ def make_word(n: int, strict: bool = False) -> str:
 async def chk_nick(s: aiohttp.ClientSession, nick: str, strict: bool = False) -> bool:
     global last_status_code
     try:
-        t_url = f"https:{SEP}{SEP}t.me{SEP}{nick}"
-        async with s.get(t_url, timeout=aiohttp.ClientTimeout(total=6)) as r:
-            last_status_code = str(r.status)
-            if r.status != 200:
-                return False
-            html_t = await r.text()
-            if "tgme_page_title" in html_t or "tgme_page_extra" in html_t:
-                return False
-    except Exception as e:
-        last_status_code = f"err: {type(e).__name__}"
+        await bot.get_chat(f"@{nick}")
+        last_status_code = "занят (chat)"
         return False
+    except Exception as e:
+        err = str(e).lower()
+        if "flood" in err or "retry after" in err:
+            last_status_code = "FloodWait (пауза)"
+            await asyncio.sleep(5)
+            return False
+        if "chat not found" not in err and "username not occupied" not in err:
+            last_status_code = f"err: {err[:25]}"
+            return False
+        last_status_code = "OK (API)"
 
     if strict:
         try:
             f_url = f"https:{SEP}{SEP}fragment.com{SEP}username{SEP}{nick}"
-            async with s.get(f_url, timeout=aiohttp.ClientTimeout(total=6)) as r:
+            async with s.get(f_url, timeout=aiohttp.ClientTimeout(total=5)) as r:
                 if r.status == 200:
                     html_f = (await r.text()).lower()
                     bad_tags = ("tm-status-avail", "tm-status-taken", "place a bid", "buy now", "auction", "sold")
@@ -138,42 +137,33 @@ async def chk_nick(s: aiohttp.ClientSession, nick: str, strict: bool = False) ->
 
 async def background_worker():
     headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36",
-        "Accept-Language": "en-US,en;q=0.9"
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36"
     }
     async with aiohttp.ClientSession(headers=headers) as s:
         while True:
             try:
-                added = False
                 if len(nick_cache.get("free", ())) < 50:
-                    cands = list({make_word(random.choice((6, 7)), strict=False) for _ in range(8)})
-                    res = await asyncio.gather(*(chk_nick(s, c, strict=False) for c in cands))
-                    for c, ok in zip(cands, res):
-                        if ok and c not in nick_cache["free"]:
-                            nick_cache["free"].append(c)
-                            added = True
+                    cand = make_word(random.choice((6, 7)), strict=False)
+                    if cand not in nick_cache["free"] and await chk_nick(s, cand, strict=False):
+                        nick_cache["free"].append(cand)
+                        save_cache()
+                await asyncio.sleep(0.6)
 
                 if len(nick_cache.get("vip", ())) < 50:
-                    cands = list({make_word(5, strict=False) for _ in range(10)})
-                    res = await asyncio.gather(*(chk_nick(s, c, strict=False) for c in cands))
-                    for c, ok in zip(cands, res):
-                        if ok and c not in nick_cache["vip"]:
-                            nick_cache["vip"].append(c)
-                            added = True
+                    cand = make_word(5, strict=False)
+                    if cand not in nick_cache["vip"] and await chk_nick(s, cand, strict=False):
+                        nick_cache["vip"].append(cand)
+                        save_cache()
+                await asyncio.sleep(0.6)
 
                 if len(nick_cache.get("strict", ())) < 50:
-                    cands = list({make_word(5, strict=True) for _ in range(10)})
-                    res = await asyncio.gather(*(chk_nick(s, c, strict=True) for c in cands))
-                    for c, ok in zip(cands, res):
-                        if ok and c not in nick_cache["strict"]:
-                            nick_cache["strict"].append(c)
-                            added = True
-
-                if added:
-                    save_cache()
-                await asyncio.sleep(0.35 if added else 1.5)
+                    cand = make_word(5, strict=True)
+                    if cand not in nick_cache["strict"] and await chk_nick(s, cand, strict=True):
+                        nick_cache["strict"].append(cand)
+                        save_cache()
+                await asyncio.sleep(0.6)
             except Exception:
-                await asyncio.sleep(2)
+                await asyncio.sleep(3)
 
 def pop_from_cache(bucket: str, count: int = 4) -> list:
     items = nick_cache.get(bucket, list())
@@ -192,6 +182,7 @@ def check_cd(uid: int) -> int:
         return int(COOLDOWN - p) + 1
     last_search[uid] = time.time()
     return 0
+
 
 def menu(vip: bool = False) -> Kb:
     rows = list()
@@ -213,7 +204,7 @@ async def cmd_stats(m: types.Message):
         text = (
             f"📊 Всего: **{len(known_users)}** | VIP: **{len(vip_users)}** | Оплат: **{len(paid_users)}**\n"
             f"📦 В копилке: 6-7б (**{c_free}**) | 5б (**{c_vip}**) | Точные 5б (**{c_str}**)\n"
-            f"🌐 Последний ответ t.me: `{last_status_code}`"
+            f"🌐 Последний ответ: `{last_status_code}`"
         )
         await m.answer(text, parse_mode="Markdown")
 
@@ -323,7 +314,7 @@ async def cb_search(c: types.CallbackQuery):
         msg = (
             f"⏳ База свободных ников прямо сейчас пополняется в фоне!\n"
             f"Подождите 10–15 секунд и нажмите ещё раз.\n"
-            f"(Статус соединения: {last_status_code})"
+            f"(Статус проверки: {last_status_code})"
         )
         return await c.message.edit_text(msg, reply_markup=menu(c.from_user.id in vip_users))
 
@@ -337,4 +328,6 @@ async def main():
     await dp.start_polling(bot)
 
 asyncio.run(main())
+
+
 
