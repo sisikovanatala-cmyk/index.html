@@ -19,7 +19,7 @@ BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 SEP = chr(47)
 TICK = chr(96)
 UND = chr(95)
-REF_GOAL, COOLDOWN, ADMIN_IDS = 3, 3, {7308049934}
+REF_GOAL, COOLDOWN, ADMIN_IDS = 3, 3, {7388049934}
 DATA_FILE = "bot_data.json"
 CACHE_FILE = "free_nicks.json"
 
@@ -449,8 +449,12 @@ async def cb_search(c: types.CallbackQuery):
             reply_markup=menu(c.from_user.id in vip_users),
         )
 
-    header = "💎 **Свободные юзернеймы (нажми чтобы скопировать):**\n\n"
-    body = "\n".join(f"• {TICK}@{n}{TICK}" for n in nicks)
+    header = "💎 **Свободные юзернеймы (нажми на ник, чтобы скопировать):**\n\n"
+    blocks = []
+    for i, n in enumerate(nicks, 1):
+        blocks.append(f"{i}. Копировать:\n{TICK}{n}{TICK}")
+    body = "\n\n".join(blocks)
+
     await c.message.edit_text(
         header + body,
         parse_mode="Markdown",
