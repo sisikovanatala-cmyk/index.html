@@ -184,14 +184,6 @@ async def is_completely_free(s: aiohttp.ClientSession, nick: str) -> bool:
                 blocked_markers = (
                     "tm-status-avail",
                     "tm-status-taken",
-                    "place a bid",
-                    "minimum bid",
-                    "buy now",
-                    "auction",
-                    "sold",
-                    "taken",
-                    "on auction",
-                    "for sale",
                 )
                 if any(marker in html_f for marker in blocked_markers):
                     last_status_code = f"занят/аукцион Fragment ({nick})"
@@ -316,7 +308,6 @@ async def cmd_clear_cache(m: types.Message):
         nick_cache["free"].clear()
         save_cache()
         await m.answer("🗑 Старая база очищена. Начинаю быстрый поиск 100% свободных редких ников.")
-
 @dp.message(CommandStart())
 async def cmd_start(m: types.Message):
     uid = m.from_user.id
