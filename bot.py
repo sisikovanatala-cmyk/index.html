@@ -19,7 +19,7 @@ BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 SEP = chr(47)
 TICK = chr(96)
 UND = chr(95)
-REF_GOAL, COOLDOWN, ADMIN_IDS = 3, 3, {7308049934}
+REF_GOAL, COOLDOWN, ADMIN_IDS = 3, 3, {7388049934}
 DATA_FILE = "bot_data.json"
 CACHE_FILE = "free_nicks.json"
 
@@ -437,10 +437,15 @@ async def cb_search(c: types.CallbackQuery):
     if not nicks:
         await c.answer("⏳ Идёт поиск свободных ников, подождите 5–10 сек...", show_alert=False)
         now = time.strftime("%H:%M:%S")
+        clean_nick = ""
+        if "(" in last_status_code and ")" in last_status_code:
+            clean_nick = last_status_code.split("(")[1].split(")")[0].replace("@", "").strip()
+
+        nick_line = f"\n\n🔎 Последний проверенный (нажми чтобы скопировать):\n@{clean_nick}\n{TICK}{clean_nick}{TICK}" if clean_nick else ""
         msg = (
             f"⏳ База 100% свободных ников прямо сейчас собирается!\n"
-            f"Подождите 10–15 секунд и нажмите ещё раз.\n\n"
-            f"🔄 Обновлено: {now} | Статус: {last_status_code}"
+            f"Подождите 10–15 секунд и нажмите ещё раз.\n"
+            f"🔄 Обновлено: {now}{nick_line}"
         )
         try:
             await c.message.edit_text(
