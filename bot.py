@@ -19,7 +19,7 @@ BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 SEP = chr(47)
 TICK = chr(96)
 UND = chr(95)
-REF_GOAL, COOLDOWN, ADMIN_IDS = 3, 3, {7308049934}
+REF_GOAL, COOLDOWN, ADMIN_IDS = 3, 3, {7388049934}
 DATA_FILE = "bot_data.json"
 CACHE_FILE = "free_nicks.json"
 
@@ -431,21 +431,28 @@ async def cb_search(c: types.CallbackQuery):
     if w > 0:
         return await c.answer(f"⏳ Подождите {w} сек.!", show_alert=True)
 
-    await c.answer()
     bucket = "rare" if c.data == "find_rare" else "free"
     nicks = pop_from_cache(bucket, count=4)
 
     if not nicks:
+        await c.answer("⏳ Идёт поиск свободных ников, подождите 5–10 сек...", show_alert=False)
+        now = time.strftime("%H:%M:%S")
         msg = (
-            "⏳ База 100% свободных ников прямо сейчас собирается!\n"
-            "Подождите 5–10 секунд и нажмите ещё раз."
+            f"⏳ База 100% свободных ников прямо сейчас собирается!\n"
+            f"Подождите 10–15 секунд и нажмите ещё раз.\n\n"
+            f"🔄 Обновлено: {now} | Статус: {last_status_code}"
         )
-        return await c.message.edit_text(
-            msg,
-            parse_mode="Markdown",
-            reply_markup=menu(c.from_user.id in vip_users),
-        )
+        try:
+            await c.message.edit_text(
+                msg,
+                parse_mode="Markdown",
+                reply_markup=menu(c.from_user.id in vip_users),
+            )
+        except Exception:
+            pass
+        return
 
+    await c.answer()
     header = "💎 **Свободные юзернеймы (нажми на ник без @, чтобы скопировать):**\n\n"
     blocks = []
     for n in nicks:
