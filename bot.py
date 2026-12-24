@@ -65,12 +65,22 @@ async def has_valid_gift(user_id: int) -> bool:
     except Exception:
         return False
 
-def make_word(n: int) -> str:
+
+def make_word(n: int, strict: bool = False) -> str:
     c = lambda: random.choice(CONS)
     v = lambda: random.choice(VOWS)
     if n == 5:
         while True:
-            w = f"{c()}{v()}{c()}{v()}{c()}"
+            if strict:
+                style = random.choice(("ccvcv", "cvccv", "cvcvc"))
+                if style == "ccvcv":
+                    w = f"{c()}{c()}{v()}{c()}{v()}"
+                if style == "cvccv":
+                    w = f"{c()}{v()}{c()}{c()}{v()}"
+                if style == "cvcvc":
+                    w = f"{c()}{v()}{c()}{v()}{c()}"
+            if not strict:
+                w = f"{c()}{v()}{c()}{v()}{c()}"
             if sum(1 for ch in w if ch in HARD) <= 1:
                 return w
     w = "".join(c() if i % 2 == 0 else v() for i in range(n))
@@ -80,58 +90,48 @@ def make_word(n: int) -> str:
     return w
 
 async def chk_nick(s: aiohttp.ClientSession, nick: str, strict: bool = False) -> bool:
-    t_blocked = False
     try:
         t_url = f"https:{SEP}{SEP}t.me{SEP}{nick}"
         async with s.get(t_url, timeout=aiohttp.ClientTimeout(total=5)) as r:
-            if r.status == 200:
-                html_t = await r.text()
-                if "tgme_page_title" in html_t or "tgme_page_extra" in html_t:
-                    return False
-                if not strict:
-                    return True
             if r.status != 200:
-                t_blocked = True
-                logging.warning(f"t.me status {r.status} for {nick}")
-    except Exception as e:
-        t_blocked = True
-        logging.warning(f"t.me error for {nick}: {e}")
+                return False
+            html_t = await r.text()
+            if "tgme_page_title" in html_t or "tgme_page_extra" in html_t:
+                return False
+    except Exception:
+        return False
 
-    if strict or t_blocked:
+    if strict:
         try:
             f_url = f"https:{SEP}{SEP}fragment.com{SEP}username{SEP}{nick}"
-            async with s.get(f_url, timeout=aiohttp.ClientTimeout(total=6)) as r:
-                if r.status != 200:
-                    return False
-                html_f = (await r.text()).lower()
-                bad_tags = ("tm-status-avail", "tm-status-taken", "place a bid", "buy now", "auction", "sold")
-                if any(x in html_f for x in bad_tags):
-                    return False
-                return "tm-status-unavail" in html_f
+            async with s.get(f_url, timeout=aiohttp.ClientTimeout(total=5)) as r:
+                if r.status == 200:
+                    html_f = (await r.text()).lower()
+                    bad_tags = ("tm-status-avail", "tm-status-taken", "place a bid", "buy now", "auction", "sold")
+                    if any(x in html_f for x in bad_tags):
+                        return False
         except Exception:
-            return False
+            pass
 
-    return False
+    return True
 
 async def find_nicks(length: int, strict: bool = False) -> list:
     found = list()
-    attempts, batch, target = (20, 4, 4) if length == 5 else (10, 4, 4)
-    if strict:
-        attempts, batch, target = 25, 4, 3
+    attempts, batch, target = (30, 6, 4) if length == 5 else (10, 4, 4)
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36",
         "Accept-Language": "en-US,en;q=0.9"
     }
     async with aiohttp.ClientSession(headers=headers) as s:
         for _ in range(attempts):
-            cands = list({make_word(length) for _ in range(batch)})
+            cands = list({make_word(length, strict=strict) for _ in range(batch)})
             res = await asyncio.gather(*(chk_nick(s, c, strict=strict) for c in cands))
             for c, ok in zip(cands, res):
                 if ok and c not in found:
                     found.append(c)
                     if len(found) >= target:
                         return found
-            await asyncio.sleep(0.45)
+            await asyncio.sleep(0.3)
     return found
 
 def check_cd(uid: int) -> int:
@@ -142,6 +142,7 @@ def check_cd(uid: int) -> int:
         return int(COOLDOWN - p) + 1
     last_search[uid] = time.time()
     return 0
+
 
 def menu(vip: bool = False) -> Kb:
     rows = list()
@@ -279,4 +280,5 @@ async def main():
     await dp.start_polling(bot)
 
 asyncio.run(main())
+
 
