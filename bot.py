@@ -161,6 +161,9 @@ async def is_completely_free(s: aiohttp.ClientSession, nick: str) -> bool:
                 if "tgme_action_button_new" not in html_tme:
                     last_status_code = "ошибка ответа t.me"
                     return False
+                if "if you have telegram, you can contact" not in html_tme.lower():
+                    last_status_code = f"зарезервирован Telegram ({nick})"
+                    return False
             elif r.status == 429:
                 last_status_code = "t.me лимит (пауза 20с)"
                 await asyncio.sleep(20)
