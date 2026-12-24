@@ -84,7 +84,6 @@ async def has_valid_gift(user_id: int) -> bool:
     except Exception:
         return False
 
-
 def make_word(n: int, strict: bool = False) -> str:
     c = lambda: random.choice(CONS)
     v = lambda: random.choice(VOWS)
@@ -145,28 +144,36 @@ async def background_worker():
     async with aiohttp.ClientSession(headers=headers) as s:
         while True:
             try:
-                if len(nick_cache.get("free", ())) < 40:
-                    cand = make_word(random.choice((6, 7)), strict=False)
-                    if cand not in nick_cache["free"] and await chk_nick(s, cand, strict=False):
-                        nick_cache["free"].append(cand)
-                        save_cache()
-                await asyncio.sleep(1.2)
+                added = False
+                if len(nick_cache.get("free", ())) < 50:
+                    cands = list({make_word(random.choice((6, 7)), strict=False) for _ in range(8)})
+                    res = await asyncio.gather(*(chk_nick(s, c, strict=False) for c in cands))
+                    for c, ok in zip(cands, res):
+                        if ok and c not in nick_cache["free"]:
+                            nick_cache["free"].append(c)
+                            added = True
 
-                if len(nick_cache.get("vip", ())) < 40:
-                    cand = make_word(5, strict=False)
-                    if cand not in nick_cache["vip"] and await chk_nick(s, cand, strict=False):
-                        nick_cache["vip"].append(cand)
-                        save_cache()
-                await asyncio.sleep(1.2)
+                if len(nick_cache.get("vip", ())) < 50:
+                    cands = list({make_word(5, strict=False) for _ in range(10)})
+                    res = await asyncio.gather(*(chk_nick(s, c, strict=False) for c in cands))
+                    for c, ok in zip(cands, res):
+                        if ok and c not in nick_cache["vip"]:
+                            nick_cache["vip"].append(c)
+                            added = True
 
-                if len(nick_cache.get("strict", ())) < 40:
-                    cand = make_word(5, strict=True)
-                    if cand not in nick_cache["strict"] and await chk_nick(s, cand, strict=True):
-                        nick_cache["strict"].append(cand)
-                        save_cache()
-                await asyncio.sleep(1.2)
+                if len(nick_cache.get("strict", ())) < 50:
+                    cands = list({make_word(5, strict=True) for _ in range(10)})
+                    res = await asyncio.gather(*(chk_nick(s, c, strict=True) for c in cands))
+                    for c, ok in zip(cands, res):
+                        if ok and c not in nick_cache["strict"]:
+                            nick_cache["strict"].append(c)
+                            added = True
+
+                if added:
+                    save_cache()
+                await asyncio.sleep(0.35 if added else 1.5)
             except Exception:
-                await asyncio.sleep(3)
+                await asyncio.sleep(2)
 
 def pop_from_cache(bucket: str, count: int = 4) -> list:
     items = nick_cache.get(bucket, list())
@@ -185,7 +192,6 @@ def check_cd(uid: int) -> int:
         return int(COOLDOWN - p) + 1
     last_search[uid] = time.time()
     return 0
-
 
 def menu(vip: bool = False) -> Kb:
     rows = list()
@@ -331,5 +337,4 @@ async def main():
     await dp.start_polling(bot)
 
 asyncio.run(main())
-
 
