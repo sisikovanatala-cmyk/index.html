@@ -155,8 +155,8 @@ async def is_completely_free(s: aiohttp.ClientSession, nick: str) -> bool:
         ) as r:
             if r.status == 200:
                 html_tme = await r.text()
-                if "tgme_page_title" in html_tme or "tgme_page_extra" in html_tme:
-                    last_status_code = f"занят аккаунтом/каналом ({nick})"
+                if any(x in html_tme for x in ("tgme_page_title", "tgme_page_extra", "tgme_page_photo")):
+                    last_status_code = f"занят на t.me ({nick})"
                     return False
                 if "tgme_action_button_new" not in html_tme:
                     last_status_code = "ошибка ответа t.me"
@@ -181,11 +181,7 @@ async def is_completely_free(s: aiohttp.ClientSession, nick: str) -> bool:
         ) as r:
             if r.status == 200:
                 html_f = (await r.text()).lower()
-                blocked_markers = (
-                    "tm-status-avail",
-                    "tm-status-taken",
-                )
-                if any(marker in html_f for marker in blocked_markers):
+                if "tm-status-unavail" not in html_f:
                     last_status_code = f"занят/аукцион Fragment ({nick})"
                     return False
             elif r.status == 429:
