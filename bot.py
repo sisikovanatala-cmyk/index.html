@@ -65,82 +65,73 @@ async def has_valid_gift(user_id: int) -> bool:
     except Exception:
         return False
 
-def make_word(n: int, mirror: bool = False) -> str:
+def make_word(n: int) -> str:
     c = lambda: random.choice(CONS)
     v = lambda: random.choice(VOWS)
-
-    if mirror:
-        style = random.choice(("double_end", "double_mid", "short_under"))
-        if style == "double_end":
-            a, b, d = c(), v(), c()
-            return f"{a}{b}{d}{v()}{v()}"
-        if style == "double_mid":
-            a, b, d = c(), v(), c()
-            return f"{a}{b}{d}{d}{v()}"
-        return f"{c()}{v()}{c()}{v()}_"
-
     if n == 5:
         while True:
             w = f"{c()}{v()}{c()}{v()}{c()}"
             if sum(1 for ch in w if ch in HARD) <= 1:
                 return w
+    w = "".join(c() if i % 2 == 0 else v() for i in range(n))
+    if random.random() < 0.75:
+        pos = random.randint(2, n - 2)
+        w = w[:pos] + "_" + w[pos:]
+    return w
 
-    return "".join(c() if i % 2 == 0 else v() for i in range(n))
-
-async def chk_nick(s: aiohttp.ClientSession, nick: str) -> bool:
+async def chk_nick(s: aiohttp.ClientSession, nick: str, strict: bool = False) -> bool:
+    t_blocked = False
     try:
         t_url = f"https:{SEP}{SEP}t.me{SEP}{nick}"
-        async with s.get(t_url, timeout=aiohttp.ClientTimeout(total=3), allow_redirects=False) as r:
+        async with s.get(t_url, timeout=aiohttp.ClientTimeout(total=5)) as r:
+            if r.status == 200:
+                html_t = await r.text()
+                if "tgme_page_title" in html_t or "tgme_page_extra" in html_t:
+                    return False
+                if not strict:
+                    return True
             if r.status != 200:
-                return False
-            html_t = (await r.text()).lower()
-            if "tgme_page_title" in html_t or "tgme_page_extra" in html_t:
-                return False
-    except Exception:
-        return False
+                t_blocked = True
+                logging.warning(f"t.me status {r.status} for {nick}")
+    except Exception as e:
+        t_blocked = True
+        logging.warning(f"t.me error for {nick}: {e}")
 
-    try:
-        f_url = f"https:{SEP}{SEP}fragment.com{SEP}username{SEP}{nick}"
-        async with s.get(f_url, timeout=aiohttp.ClientTimeout(total=4), allow_redirects=False) as r:
-            if r.status != 200:
-                return False
-            html_f = (await r.text()).lower()
-            bad_tags = (
-                "tm-status-avail",
-                "tm-status-taken",
-                "place a bid",
-                "buy now",
-                "auction",
-                "minimum bid",
-                "on auction",
-                "sold"
-            )
-            if any(x in html_f for x in bad_tags):
-                return False
-            if "tm-status-unavail" not in html_f:
-                return False
-    except Exception:
-        return False
+    if strict or t_blocked:
+        try:
+            f_url = f"https:{SEP}{SEP}fragment.com{SEP}username{SEP}{nick}"
+            async with s.get(f_url, timeout=aiohttp.ClientTimeout(total=6)) as r:
+                if r.status != 200:
+                    return False
+                html_f = (await r.text()).lower()
+                bad_tags = ("tm-status-avail", "tm-status-taken", "place a bid", "buy now", "auction", "sold")
+                if any(x in html_f for x in bad_tags):
+                    return False
+                return "tm-status-unavail" in html_f
+        except Exception:
+            return False
 
-    return True
+    return False
 
-async def find_nicks(length: int, mirror: bool = False) -> list:
+async def find_nicks(length: int, strict: bool = False) -> list:
     found = list()
-    attempts, batch, target = (18, 10, 4) if (length == 5 or mirror) else (10, 8, 4)
+    attempts, batch, target = (20, 4, 4) if length == 5 else (10, 4, 4)
+    if strict:
+        attempts, batch, target = 25, 4, 3
     headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36",
         "Accept-Language": "en-US,en;q=0.9"
     }
     async with aiohttp.ClientSession(headers=headers) as s:
         for _ in range(attempts):
-            cands = list({make_word(length, mirror=mirror) for _ in range(batch)})
-            res = await asyncio.gather(*(chk_nick(s, c) for c in cands))
+            cands = list({make_word(length) for _ in range(batch)})
+            res = await asyncio.gather(*(chk_nick(s, c, strict=strict) for c in cands))
             for c, ok in zip(cands, res):
                 if ok and c not in found:
                     found.append(c)
                     if len(found) >= target:
                         return found
-            await asyncio.sleep(0.1)
+            await asyncio.sleep(0.45)
     return found
 
 def check_cd(uid: int) -> int:
@@ -264,17 +255,17 @@ async def cb_search(c: types.CallbackQuery):
 
     await c.answer()
     is_free = c.data == "find_free"
-    is_mirror = c.data == "find_vip_strict"
+    strict = c.data == "find_vip_strict"
 
     status = "🔎 Сканирую базу (6-7 букв)..."
-    if not is_free and not is_mirror:
-        status = "⚡ Идет поиск 5-букв (проверка Fragment)..."
-    if is_mirror:
+    if not is_free and not strict:
+        status = "⚡ Идет поиск 5-букв..."
+    if strict:
         status = "💎 Ищу 100% свободные 5-буквенные ники (проверка Fragment)..."
 
     await c.message.edit_text(status)
     nick_len = random.choice((6, 7)) if is_free else 5
-    nicks = await find_nicks(nick_len, mirror=is_mirror)
+    nicks = await find_nicks(nick_len, strict=strict)
 
     if not nicks:
         return await c.message.edit_text("😔 Ничего не нашлось, нажмите еще раз!", reply_markup=menu(c.from_user.id in vip_users))
