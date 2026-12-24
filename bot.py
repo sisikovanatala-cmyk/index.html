@@ -64,16 +64,20 @@ async def has_valid_gift(user_id: int) -> bool:
                 return False
     except Exception:
         return False
+
 def make_word(n: int, mirror: bool = False) -> str:
     c = lambda: random.choice(CONS)
     v = lambda: random.choice(VOWS)
 
     if mirror:
-        if random.random() < 0.5:
-            a, b, mid = c(), v(), c()
-            return f"{a}{b}{mid}{b}{a}"
-        a, b, mid = v(), c(), v()
-        return f"{a}{b}{mid}{b}{a}"
+        style = random.choice(("double_end", "double_mid", "short_under"))
+        if style == "double_end":
+            a, b, d = c(), v(), c()
+            return f"{a}{b}{d}{v()}{v()}"
+        if style == "double_mid":
+            a, b, d = c(), v(), c()
+            return f"{a}{b}{d}{d}{v()}"
+        return f"{c()}{v()}{c()}{v()}_"
 
     if n == 5:
         while True:
@@ -85,19 +89,8 @@ def make_word(n: int, mirror: bool = False) -> str:
 
 async def chk_nick(s: aiohttp.ClientSession, nick: str) -> bool:
     try:
-        await bot.get_chat(f"@{nick}")
-        return False
-    except Exception as e:
-        err = str(e).lower()
-        if "flood" in err or "retry after" in err:
-            await asyncio.sleep(2)
-            return False
-        if "chat not found" not in err and "username not occupied" not in err:
-            return False
-
-    try:
         t_url = f"https:{SEP}{SEP}t.me{SEP}{nick}"
-        async with s.get(t_url, timeout=aiohttp.ClientTimeout(total=4), allow_redirects=False) as r:
+        async with s.get(t_url, timeout=aiohttp.ClientTimeout(total=3), allow_redirects=False) as r:
             if r.status != 200:
                 return False
             html_t = (await r.text()).lower()
@@ -108,7 +101,7 @@ async def chk_nick(s: aiohttp.ClientSession, nick: str) -> bool:
 
     try:
         f_url = f"https:{SEP}{SEP}fragment.com{SEP}username{SEP}{nick}"
-        async with s.get(f_url, timeout=aiohttp.ClientTimeout(total=5), allow_redirects=False) as r:
+        async with s.get(f_url, timeout=aiohttp.ClientTimeout(total=4), allow_redirects=False) as r:
             if r.status != 200:
                 return False
             html_f = (await r.text()).lower()
@@ -133,7 +126,7 @@ async def chk_nick(s: aiohttp.ClientSession, nick: str) -> bool:
 
 async def find_nicks(length: int, mirror: bool = False) -> list:
     found = list()
-    attempts, batch, target = (80, 8, 3) if (length == 5 or mirror) else (20, 6, 4)
+    attempts, batch, target = (18, 10, 4) if (length == 5 or mirror) else (10, 8, 4)
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
         "Accept-Language": "en-US,en;q=0.9"
@@ -147,7 +140,7 @@ async def find_nicks(length: int, mirror: bool = False) -> list:
                     found.append(c)
                     if len(found) >= target:
                         return found
-            await asyncio.sleep(0.25)
+            await asyncio.sleep(0.1)
     return found
 
 def check_cd(uid: int) -> int:
@@ -158,6 +151,7 @@ def check_cd(uid: int) -> int:
         return int(COOLDOWN - p) + 1
     last_search[uid] = time.time()
     return 0
+
 def menu(vip: bool = False) -> Kb:
     rows = list()
     rows.append(list((Btn(text="🔎 Найти ник (6-7 букв)", callback_data="find_free"),)))
@@ -294,3 +288,4 @@ async def main():
     await dp.start_polling(bot)
 
 asyncio.run(main())
+
