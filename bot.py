@@ -43,8 +43,9 @@ def save_data():
 vip_users, known_users, paid_users, referrals = load_data()
 last_search = {}
 
-CLEAN_CONS = list("bcdfghjklmnprstv")
-CLEAN_VOWS = list("aeiou")
+CONS = list("bcdfghjklmnprstvwxz")
+VOWS = list("aeiouy")
+HARD = set("qwxz")
 
 async def has_valid_gift(user_id: int) -> bool:
     url = f"https:{SEP}{SEP}api.telegram.org{SEP}bot{BOT_TOKEN}{SEP}getUserGifts"
@@ -63,28 +64,24 @@ async def has_valid_gift(user_id: int) -> bool:
                 return False
     except Exception:
         return False
-def make_rare_word(length: int, rare_style: bool = False) -> str:
-    c = lambda: random.choice(CLEAN_CONS)
-    v = lambda: random.choice(CLEAN_VOWS)
+def make_word(n: int, mirror: bool = False) -> str:
+    c = lambda: random.choice(CONS)
+    v = lambda: random.choice(VOWS)
 
-    if length == 5:
-        if rare_style:
-            pattern = random.choice(("mirror", "repeat", "clean"))
-            if pattern == "mirror":
-                a, b, mid = c(), v(), c()
-                return f"{a}{b}{mid}{b}{a}"
-            if pattern == "repeat":
-                a, b = c(), v()
-                return f"{a}{b}{a}{b}{c()}"
-        return f"{c()}{v()}{c()}{v()}{c()}"
-
-    if length == 6:
-        if random.random() < 0.4:
+    if mirror:
+        if random.random() < 0.5:
             a, b, mid = c(), v(), c()
-            return f"{a}{b}{mid}{mid}{b}{a}"
-        return f"{c()}{v()}{c()}{v()}{c()}{v()}"
+            return f"{a}{b}{mid}{b}{a}"
+        a, b, mid = v(), c(), v()
+        return f"{a}{b}{mid}{b}{a}"
 
-    return f"{c()}{v()}{c()}{v()}{c()}{v()}{c()}"
+    if n == 5:
+        while True:
+            w = f"{c()}{v()}{c()}{v()}{c()}"
+            if sum(1 for ch in w if ch in HARD) <= 1:
+                return w
+
+    return "".join(c() if i % 2 == 0 else v() for i in range(n))
 
 async def chk_nick(s: aiohttp.ClientSession, nick: str) -> bool:
     try:
@@ -115,8 +112,6 @@ async def chk_nick(s: aiohttp.ClientSession, nick: str) -> bool:
             if r.status != 200:
                 return False
             html_f = (await r.text()).lower()
-            if "tm-status-unavail" not in html_f:
-                return False
             bad_tags = (
                 "tm-status-avail",
                 "tm-status-taken",
@@ -129,28 +124,30 @@ async def chk_nick(s: aiohttp.ClientSession, nick: str) -> bool:
             )
             if any(x in html_f for x in bad_tags):
                 return False
+            if "tm-status-unavail" not in html_f:
+                return False
     except Exception:
         return False
 
     return True
 
-async def find_nicks(length: int, rare_style: bool = False) -> list:
+async def find_nicks(length: int, mirror: bool = False) -> list:
     found = list()
-    attempts, batch, target = (25, 6, 4) if length == 5 else (15, 6, 4)
+    attempts, batch, target = (80, 8, 3) if (length == 5 or mirror) else (20, 6, 4)
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
         "Accept-Language": "en-US,en;q=0.9"
     }
     async with aiohttp.ClientSession(headers=headers) as s:
         for _ in range(attempts):
-            cands = list({make_rare_word(length, rare_style=rare_style) for _ in range(batch)})
+            cands = list({make_word(length, mirror=mirror) for _ in range(batch)})
             res = await asyncio.gather(*(chk_nick(s, c) for c in cands))
             for c, ok in zip(cands, res):
                 if ok and c not in found:
                     found.append(c)
                     if len(found) >= target:
                         return found
-            await asyncio.sleep(0.35)
+            await asyncio.sleep(0.25)
     return found
 
 def check_cd(uid: int) -> int:
@@ -163,19 +160,19 @@ def check_cd(uid: int) -> int:
     return 0
 def menu(vip: bool = False) -> Kb:
     rows = list()
-    rows.append(list((Btn(text="Редкий ник (6-7 букв)", callback_data="find_free"),)))
+    rows.append(list((Btn(text="🔎 Найти ник (6-7 букв)", callback_data="find_free"),)))
     if vip:
-        rows.append(list((Btn(text="Редкие 5-букв (100% свободные)", callback_data="find_vip"),)))
-        rows.append(list((Btn(text="Зеркальные 5-букв", callback_data="find_vip_rare"),)))
+        rows.append(list((Btn(text="⚡ Быстрый поиск 5-букв", callback_data="find_vip"),)))
+        rows.append(list((Btn(text="💎 Точный поиск 5-букв (100% свободные)", callback_data="find_vip_strict"),)))
     if not vip:
-        rows.append(list((Btn(text="Купить VIP (50 Stars)", callback_data="buy_vip"),)))
-        rows.append(list((Btn(text="Бесплатный VIP за друзей", callback_data="ref_info"),)))
+        rows.append(list((Btn(text="👑 Купить VIP (50 ⭐️)", callback_data="buy_vip"),)))
+        rows.append(list((Btn(text="🎁 Бесплатный VIP за друзей", callback_data="ref_info"),)))
     return Kb(inline_keyboard=rows)
 
 @dp.message(Command("stats"))
 async def cmd_stats(m: types.Message):
     if m.from_user.id in ADMIN_IDS:
-        text = f"Всего: **{len(known_users)}** | VIP: **{len(vip_users)}** | Оплат: **{len(paid_users)}**"
+        text = f"📊 Всего: **{len(known_users)}** | VIP: **{len(vip_users)}** | Оплат: **{len(paid_users)}**"
         await m.answer(text, parse_mode="Markdown")
 
 @dp.message(CommandStart())
@@ -196,7 +193,7 @@ async def cmd_start(m: types.Message):
             save_data()
             if len(s) < REF_GOAL:
                 try:
-                    await bot.send_message(inv, f"Новый друг перешёл по ссылке! Прогресс: **{len(s)}/{REF_GOAL}**.", parse_mode="Markdown")
+                    await bot.send_message(inv, f"👤 Новый друг перешёл по ссылке! Прогресс: **{len(s)}/{REF_GOAL}**.", parse_mode="Markdown")
                 except Exception:
                     pass
             if len(s) >= REF_GOAL:
@@ -206,7 +203,7 @@ async def cmd_start(m: types.Message):
                     vip_users.add(inv)
                     save_data()
                     try:
-                        await bot.send_message(inv, "**Поздравляем!** Все 3 друга прошли проверку — **VIP активирован!**", parse_mode="Markdown")
+                        await bot.send_message(inv, "🎉 **Поздравляем!** Все 3 друга прошли проверку — **VIP активирован!**", parse_mode="Markdown")
                     except Exception:
                         pass
                 if len(valid) < REF_GOAL:
@@ -215,22 +212,22 @@ async def cmd_start(m: types.Message):
                     save_data()
                     try:
                         msg = (
-                            f"**Проверка 3/3 не пройдена!**\n\n"
-                            f"- Без подарка: **{bad}** из 3 (нужен открытый подарок от Мишки за 15 Stars до Пепе).\n"
-                            f"- Текущий прогресс: **{len(valid)}/{REF_GOAL}**."
+                            f"❌ **Проверка 3/3 не пройдена!**\n\n"
+                            f"▪️ Без подарка: **{bad}** из 3 (нужен открытый подарок от Мишки за 15 ⭐️ до Пепе).\n"
+                            f"▪️ Текущий прогресс: **{len(valid)}/{REF_GOAL}**."
                         )
                         await bot.send_message(inv, msg, parse_mode="Markdown")
                     except Exception:
                         pass
 
-    await m.answer("**NickRadar** — поиск редких свободных юзернеймов!\n\nВыберите действие:", parse_mode="Markdown", reply_markup=menu(uid in vip_users))
+    await m.answer("📡 **NickRadar** — поиск свободных юзернеймов!\n\nВыберите действие:", parse_mode="Markdown", reply_markup=menu(uid in vip_users))
 
 @dp.callback_query(F.data.in_({"ref_info", "back_main", "buy_vip"}))
 async def cb_nav(c: types.CallbackQuery):
     if c.data == "buy_vip":
         await c.message.answer_invoice(
-            title="VIP NickRadar",
-            description="Поиск редких и зеркальных 5-буквенных юзернеймов",
+            title="👑 VIP NickRadar",
+            description="Поиск свободных 5-буквенных юзернеймов",
             payload="vip",
             currency="XTR",
             prices=list((LabeledPrice(label="VIP доступ", amount=50),))
@@ -239,17 +236,17 @@ async def cb_nav(c: types.CallbackQuery):
         me = await bot.get_me()
         cnt = len(referrals.get(c.from_user.id, set()))
         link = f"https:{SEP}{SEP}t.me{SEP}{me.username}?start={c.from_user.id}"
-        kb = Kb(inline_keyboard=list((list((Btn(text="Назад", callback_data="back_main"),)),)))
+        kb = Kb(inline_keyboard=list((list((Btn(text="🔙 Назад", callback_data="back_main"),)),)))
         msg = (
-            f"**Бесплатный VIP за друзей**\n\n"
-            f"- Пригласи **{REF_GOAL} друзей** по ссылке, и VIP откроется навсегда!\n"
-            f"- Защита от накрутки: после набора 3/3 бот проверит всех — у каждого должен быть открытый подарок (от Мишки за 15 Stars до Пепе).\n"
-            f"- Прогресс: **{cnt}/{REF_GOAL}**\n"
-            f"Ссылка (нажми чтобы скопировать):\n{TICK}{link}{TICK}"
+            f"🎁 **Бесплатный VIP за друзей**\n\n"
+            f"▪️ Пригласи **{REF_GOAL} друзей** по ссылке, и VIP откроется навсегда!\n"
+            f"▪️ Защита от накрутки: после набора 3/3 бот проверит всех — у каждого должен быть открытый подарок (от Мишки за 15 ⭐️ до Пепе).\n"
+            f"▪️ Прогресс: **{cnt}/{REF_GOAL}**\n"
+            f"🔗 Ссылка (нажми чтобы скопировать):\n{TICK}{link}{TICK}"
         )
         await c.message.edit_text(msg, parse_mode="Markdown", reply_markup=kb)
     if c.data == "back_main":
-        await c.message.edit_text("**NickRadar** — поиск редких свободных юзернеймов!\n\nВыберите действие:", parse_mode="Markdown", reply_markup=menu(c.from_user.id in vip_users))
+        await c.message.edit_text("📡 **NickRadar** — поиск свободных юзернеймов!\n\nВыберите действие:", parse_mode="Markdown", reply_markup=menu(c.from_user.id in vip_users))
     await c.answer()
 
 @dp.pre_checkout_query()
@@ -261,35 +258,35 @@ async def ok_pay(m: types.Message):
     vip_users.add(m.from_user.id)
     paid_users.add(m.from_user.id)
     save_data()
-    await m.answer("**VIP активирован!** Теперь доступен поиск редких 5-буквенных ников.", parse_mode="Markdown", reply_markup=menu(True))
+    await m.answer("🎉 **VIP активирован!** Теперь доступен поиск 5-буквенных ников.", parse_mode="Markdown", reply_markup=menu(True))
 
-@dp.callback_query(F.data.in_({"find_free", "find_vip", "find_vip_rare"}))
+@dp.callback_query(F.data.in_({"find_free", "find_vip", "find_vip_strict"}))
 async def cb_search(c: types.CallbackQuery):
     if c.data != "find_free" and c.from_user.id not in vip_users:
-        return await c.answer("Нет VIP!", show_alert=True)
+        return await c.answer("❌ Нет VIP!", show_alert=True)
     w = check_cd(c.from_user.id)
     if w > 0:
-        return await c.answer(f"Подождите {w} сек.!", show_alert=True)
+        return await c.answer(f"⏳ Подождите {w} сек.!", show_alert=True)
 
     await c.answer()
     is_free = c.data == "find_free"
-    rare_style = c.data == "find_vip_rare"
+    is_mirror = c.data == "find_vip_strict"
 
-    status = "Подбираю редкие 6-7 буквенные ники (100% свободные)..."
-    if not is_free and not rare_style:
-        status = "Ищу редкие 5-буквенные ники (проверка Fragment)..."
-    if rare_style:
-        status = "Ищу редкие зеркальные 5-буквенные ники (100% свободные)..."
+    status = "🔎 Сканирую базу (6-7 букв)..."
+    if not is_free and not is_mirror:
+        status = "⚡ Идет поиск 5-букв (проверка Fragment)..."
+    if is_mirror:
+        status = "💎 Ищу 100% свободные 5-буквенные ники (проверка Fragment)..."
 
     await c.message.edit_text(status)
     nick_len = random.choice((6, 7)) if is_free else 5
-    nicks = await find_nicks(nick_len, rare_style=rare_style)
+    nicks = await find_nicks(nick_len, mirror=is_mirror)
 
     if not nicks:
-        return await c.message.edit_text("Свободных редких ников не попалось, нажмите ещё раз!", reply_markup=menu(c.from_user.id in vip_users))
+        return await c.message.edit_text("😔 Ничего не нашлось, нажмите еще раз!", reply_markup=menu(c.from_user.id in vip_users))
 
-    header = "**100% свободные редкие ники (нажми чтобы скопировать):**\n\n"
-    body = "\n".join(f"- {TICK}@{n}{TICK}" for n in nicks)
+    header = "✨ **Свободные ники (нажми чтобы скопировать):**\n\n"
+    body = "\n".join(f"• {TICK}@{n}{TICK}" for n in nicks)
     await c.message.edit_text(header + body, parse_mode="Markdown", reply_markup=menu(c.from_user.id in vip_users))
 
 async def main():
