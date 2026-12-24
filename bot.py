@@ -142,6 +142,7 @@ async def is_completely_free(s: aiohttp.ClientSession, nick: str) -> bool:
     global last_status_code
     req_headers = {
         "User-Agent": random.choice(USER_AGENTS),
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         "Accept-Language": "en-US,en;q=0.9",
     }
 
