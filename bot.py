@@ -168,10 +168,7 @@ async def is_completely_free(s: aiohttp.ClientSession, nick: str, check_api: boo
                     last_status_code = f"занят на t.me ({nick})"
                     return False
                 if "tgme_action_button_new" not in html_tme:
-                    last_status_code = "ошибка ответа t.me"
-                    return False
-                if "if you have telegram, you can contact" not in html_tme.lower():
-                    last_status_code = f"зарезервирован Telegram ({nick})"
+                    last_status_code = f"недоступен на t.me ({nick})"
                     return False
             elif r.status == 429:
                 last_status_code = "t.me лимит (пауза 10с)"
