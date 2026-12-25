@@ -191,17 +191,7 @@ async def is_completely_free(s: aiohttp.ClientSession, nick: str, check_api: boo
         ) as r:
             if r.status == 200:
                 html_f = (await r.text()).lower()
-                busy_markers = (
-                    "tm-status-avail",
-                    "tm-status-taken",
-                    "tm-section-bid",
-                    "place a bid",
-                    "buy now",
-                    "on auction",
-                    "for sale",
-                    "sold",
-                )
-                if any(m in html_f for m in busy_markers):
+                if "tm-status-avail" in html_f or "tm-status-taken" in html_f:
                     last_status_code = f"занят/аукцион Fragment ({nick})"
                     return False
             elif r.status == 429:
