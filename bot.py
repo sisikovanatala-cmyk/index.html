@@ -432,6 +432,22 @@ async def ok_pay(m: types.Message):
         reply_markup=menu(True),
     )
 
+async def verify_via_api(candidates: list) -> list:
+    clean = []
+    for n in candidates:
+        async with api_sem:
+            await asyncio.sleep(0.25)
+            try:
+                await bot.get_chat(f"@{n}")
+                continue
+            except Exception as e:
+                err = str(e).lower()
+                if "chat not found" in err or "username not occupied" in err:
+                    clean.append(n)
+                elif "flood" in err or "retry after" in err:
+                    clean.append(n)
+    return clean
+
 @dp.callback_query(F.data.in_({"find_free", "find_rare"}))
 async def cb_search(c: types.CallbackQuery):
     if c.data == "find_rare" and c.from_user.id not in vip_users:
@@ -441,11 +457,14 @@ async def cb_search(c: types.CallbackQuery):
         return await c.answer(f"⏳ Подождите {w} сек.!", show_alert=True)
 
     bucket = "rare" if c.data == "find_rare" else "free"
-    nicks = pop_from_cache(bucket, count=4)
+    raw_nicks = pop_from_cache(bucket, count=6)
 
-    if not nicks:
+    if not raw_nicks:
         await c.answer("🔎 Ищу 100% свободные ники...", show_alert=False)
-        nicks = await instant_fetch(bucket, count=4)
+        raw_nicks = await instant_fetch(bucket, count=6)
+
+    nicks = await verify_via_api(raw_nicks)
+    nicks = nicks[:4]
 
     if not nicks:
         now = time.strftime("%H:%M:%S")
