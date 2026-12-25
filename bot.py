@@ -28,7 +28,6 @@ bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
 api_sem = asyncio.Semaphore(1)
 
-
 def load_data():
     if os.path.exists(DATA_FILE):
         try:
@@ -43,7 +42,6 @@ def load_data():
             pass
     return set(ADMIN_IDS), set(ADMIN_IDS), set(), {}
 
-
 def save_data():
     try:
         payload = {
@@ -56,7 +54,6 @@ def save_data():
             json.dump(payload, f)
     except Exception:
         pass
-
 
 def load_cache():
     if os.path.exists(CACHE_FILE):
@@ -71,14 +68,12 @@ def load_cache():
             pass
     return {"free": [], "rare": []}
 
-
 def save_cache():
     try:
         with open(CACHE_FILE, "w", encoding="utf-8") as f:
             json.dump(nick_cache, f)
     except Exception:
         pass
-
 
 vip_users, known_users, paid_users, referrals = load_data()
 nick_cache = load_cache()
@@ -93,7 +88,6 @@ USER_AGENTS = [
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15",
     "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36",
 ]
-
 
 async def has_valid_gift(user_id: int) -> bool:
     url = f"https:{SEP}{SEP}api.telegram.org{SEP}bot{BOT_TOKEN}{SEP}getUserGifts"
@@ -117,7 +111,6 @@ async def has_valid_gift(user_id: int) -> bool:
     except Exception:
         return False
 
-
 def make_rare_5() -> str:
     c = lambda: random.choice(CONS)
     v = lambda: random.choice(VOWS)
@@ -135,7 +128,6 @@ def make_rare_5() -> str:
             return w
     return f"{c()}{v()}{c()}{v()}{c()}"
 
-
 def make_free_word() -> str:
     c = lambda: random.choice(CONS)
     v = lambda: random.choice(VOWS)
@@ -145,7 +137,6 @@ def make_free_word() -> str:
         pos = random.randint(2, n - 2)
         w = w[:pos] + UND + w[pos:]
     return w
-
 
 async def is_completely_free(s: aiohttp.ClientSession, nick: str, check_api: bool = False) -> bool:
     global last_status_code
@@ -190,16 +181,23 @@ async def is_completely_free(s: aiohttp.ClientSession, nick: str, check_api: boo
             allow_redirects=True,
         ) as r:
             if r.status == 200:
-                html_f = (await r.text()).lower()
-                if "tm-status-avail" in html_f or "tm-status-taken" in html_f:
-                    last_status_code = f"занят/аукцион Fragment ({nick})"
+                html_f = await r.text()
+                if any(cls in html_f for cls in ("tm-status-avail", "tm-status-taken", "tm-status-sold")):
+                    last_status_code = f"занят/NFT Fragment ({nick})"
+                    return False
+                if "tm-status-unavail" not in html_f:
+                    last_status_code = f"нет статуса unavail ({nick})"
                     return False
             elif r.status == 429:
                 last_status_code = "Fragment лимит (пауза 10с)"
                 await asyncio.sleep(10)
                 return False
+            else:
+                last_status_code = f"Fragment статус {r.status}"
+                return False
     except Exception:
-        pass
+        last_status_code = "таймаут Fragment"
+        return False
 
     if check_api:
         async with api_sem:
@@ -239,7 +237,6 @@ async def instant_fetch(bucket: str, count: int = 4) -> list:
                     if len(found) >= count:
                         return found
     return found
-
 
 async def background_worker():
     global last_status_code
@@ -282,7 +279,6 @@ async def background_worker():
                 last_status_code = f"ошибка воркера: {str(e)[:25]}"
                 await asyncio.sleep(2)
 
-
 def pop_from_cache(bucket: str, count: int = 4) -> list:
     items = nick_cache.get(bucket, [])
     if not items:
@@ -291,7 +287,6 @@ def pop_from_cache(bucket: str, count: int = 4) -> list:
     nick_cache[bucket] = items[count:]
     save_cache()
     return taken
-
 
 def check_cd(uid: int) -> int:
     if uid in ADMIN_IDS:
@@ -302,7 +297,6 @@ def check_cd(uid: int) -> int:
     last_search[uid] = time.time()
     return 0
 
-
 def menu(vip: bool = False) -> Kb:
     rows = []
     if vip:
@@ -312,7 +306,6 @@ def menu(vip: bool = False) -> Kb:
         rows.append([Btn(text="⭐ Купить VIP (19 ⭐️)", callback_data="buy_vip")])
         rows.append([Btn(text="🎁 Бесплатный VIP за друзей", callback_data="ref_info")])
     return Kb(inline_keyboard=rows)
-
 
 @dp.message(Command("stats"))
 async def cmd_stats(m: types.Message):
@@ -326,7 +319,6 @@ async def cmd_stats(m: types.Message):
             f"📡 Статус: `{last_status_code}`"
         )
         await m.answer(text, parse_mode="Markdown")
-
 
 @dp.message(Command("clear_cache"))
 async def cmd_clear_cache(m: types.Message):
@@ -394,7 +386,6 @@ async def cmd_start(m: types.Message):
         reply_markup=menu(uid in vip_users),
     )
 
-
 @dp.callback_query(F.data.in_({"ref_info", "back_main", "buy_vip"}))
 async def cb_nav(c: types.CallbackQuery):
     await c.answer()
@@ -426,11 +417,9 @@ async def cb_nav(c: types.CallbackQuery):
             reply_markup=menu(c.from_user.id in vip_users),
         )
 
-
 @dp.pre_checkout_query()
 async def pre_q(q: types.PreCheckoutQuery):
     await q.answer(ok=True)
-
 
 @dp.message(F.successful_payment)
 async def ok_pay(m: types.Message):
@@ -442,7 +431,6 @@ async def ok_pay(m: types.Message):
         parse_mode="Markdown",
         reply_markup=menu(True),
     )
-
 
 @dp.callback_query(F.data.in_({"find_free", "find_rare"}))
 async def cb_search(c: types.CallbackQuery):
@@ -490,12 +478,10 @@ async def cb_search(c: types.CallbackQuery):
         reply_markup=menu(c.from_user.id in vip_users),
     )
 
-
 async def main():
     await bot.delete_webhook(drop_pending_updates=True)
     asyncio.create_task(background_worker())
     await dp.start_polling(bot)
-
 
 if __name__ == "__main__":
     asyncio.run(main())
