@@ -28,19 +28,21 @@ bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
 api_sem = asyncio.Semaphore(1)
 
+
 def load_data():
     if os.path.exists(DATA_FILE):
         try:
             with open(DATA_FILE, "r", encoding="utf-8") as f:
                 d = json.load(f)
-            vip = set(d.get("vip", ())) | ADMIN_IDS
-            known = set(d.get("known", ())) | ADMIN_IDS
-            paid = set(d.get("paid", ()))
+            vip = set(d.get("vip", [])) | ADMIN_IDS
+            known = set(d.get("known", [])) | ADMIN_IDS
+            paid = set(d.get("paid", []))
             refs = {int(k): set(v) for k, v in d.get("refs", {}).items()}
             return vip, known, paid, refs
         except Exception:
             pass
     return set(ADMIN_IDS), set(ADMIN_IDS), set(), {}
+
 
 def save_data():
     try:
@@ -55,18 +57,20 @@ def save_data():
     except Exception:
         pass
 
+
 def load_cache():
     if os.path.exists(CACHE_FILE):
         try:
             with open(CACHE_FILE, "r", encoding="utf-8") as f:
                 data = json.load(f)
-                return {
-                    "free": list(data.get("free", [])),
-                    "rare": list(data.get("rare", [])),
-                }
+            return {
+                "free": list(data.get("free", [])),
+                "rare": list(data.get("rare", [])),
+            }
         except Exception:
             pass
     return {"free": [], "rare": []}
+
 
 def save_cache():
     try:
@@ -75,20 +79,22 @@ def save_cache():
     except Exception:
         pass
 
+
 vip_users, known_users, paid_users, referrals = load_data()
 nick_cache = load_cache()
 last_search = {}
 last_status_code = "ожидание запуска"
-
 CONS = list("bcdfghjklmnprstvwxz")
 VOWS = list("aeiouy")
 HARD = set("qwxz")
 
 USER_AGENTS = [
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15",
-    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15",
+    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36",
 ]
+
+
 async def has_valid_gift(user_id: int) -> bool:
     url = f"https:{SEP}{SEP}api.telegram.org{SEP}bot{BOT_TOKEN}{SEP}getUserGifts"
     try:
@@ -101,7 +107,7 @@ async def has_valid_gift(user_id: int) -> bool:
                 data = await r.json()
                 if not data.get("ok"):
                     return False
-                gifts = data.get("result", {}).get("gifts", ())
+                gifts = data.get("result", {}).get("gifts", [])
                 for g in gifts:
                     if g.get("type") == "unique":
                         return True
@@ -111,11 +117,12 @@ async def has_valid_gift(user_id: int) -> bool:
     except Exception:
         return False
 
+
 def make_rare_5() -> str:
     c = lambda: random.choice(CONS)
     v = lambda: random.choice(VOWS)
     for _ in range(50):
-        style = random.choice(("ccvcv", "cvccv", "cvcvc", "vccvc"))
+        style = random.choice(["ccvcv", "cvccv", "vccvc", "vcvcv"])
         if style == "ccvcv":
             w = f"{c()}{c()}{v()}{c()}{v()}"
         elif style == "cvccv":
@@ -123,22 +130,24 @@ def make_rare_5() -> str:
         elif style == "vccvc":
             w = f"{v()}{c()}{c()}{v()}{c()}"
         else:
-            w = f"{c()}{v()}{c()}{v()}{c()}"
-        if sum(1 for ch in w if ch in HARD) <= 2:
+            w = f"{v()}{c()}{v()}{c()}{v()}"
+        if sum(1 for ch in w if ch in HARD) <= 1:
             return w
     return f"{c()}{v()}{c()}{v()}{c()}"
+
 
 def make_free_word() -> str:
     c = lambda: random.choice(CONS)
     v = lambda: random.choice(VOWS)
-    n = random.choice((6, 7))
+    n = random.choice([6, 7])
     w = "".join(c() if i % 2 == 0 else v() for i in range(n))
-    if random.random() < 0.3:
+    if random.random() < 0.25:
         pos = random.randint(2, n - 2)
         w = w[:pos] + UND + w[pos:]
     return w
 
-async def is_completely_free(s: aiohttp.ClientSession, nick: str) -> bool:
+
+async def is_completely_free(s: aiohttp.ClientSession, nick: str, check_api: bool = False) -> bool:
     global last_status_code
     req_headers = {
         "User-Agent": random.choice(USER_AGENTS),
@@ -151,7 +160,7 @@ async def is_completely_free(s: aiohttp.ClientSession, nick: str) -> bool:
         async with s.get(
             tme_url,
             headers=req_headers,
-            timeout=aiohttp.ClientTimeout(total=5),
+            timeout=aiohttp.ClientTimeout(total=6),
         ) as r:
             if r.status == 200:
                 html_tme = await r.text()
@@ -165,8 +174,8 @@ async def is_completely_free(s: aiohttp.ClientSession, nick: str) -> bool:
                     last_status_code = f"зарезервирован Telegram ({nick})"
                     return False
             elif r.status == 429:
-                last_status_code = "t.me лимит (пауза 20с)"
-                await asyncio.sleep(20)
+                last_status_code = "t.me лимит (пауза 10с)"
+                await asyncio.sleep(10)
                 return False
             else:
                 last_status_code = f"t.me статус {r.status}"
@@ -180,54 +189,81 @@ async def is_completely_free(s: aiohttp.ClientSession, nick: str) -> bool:
         async with s.get(
             frag_url,
             headers=req_headers,
-            timeout=aiohttp.ClientTimeout(total=5),
+            timeout=aiohttp.ClientTimeout(total=6),
+            allow_redirects=True,
         ) as r:
             if r.status == 200:
                 html_f = (await r.text()).lower()
-                if "tm-status-unavail" not in html_f:
+                busy_markers = (
+                    "tm-status-avail",
+                    "tm-status-taken",
+                    "tm-section-bid",
+                    "place a bid",
+                    "buy now",
+                    "on auction",
+                    "for sale",
+                    "sold",
+                )
+                if any(m in html_f for m in busy_markers):
                     last_status_code = f"занят/аукцион Fragment ({nick})"
                     return False
             elif r.status == 429:
-                last_status_code = "Fragment лимит (пауза 20с)"
-                await asyncio.sleep(20)
-                return False
-            else:
-                last_status_code = f"Fragment статус {r.status}"
+                last_status_code = "Fragment лимит (пауза 10с)"
+                await asyncio.sleep(10)
                 return False
     except Exception:
-        last_status_code = "таймаут Fragment"
-        return False
+        pass
 
-    async with api_sem:
-        await asyncio.sleep(0.5)
-        try:
-            await bot.get_chat(f"@{nick}")
-            last_status_code = f"занят в Telegram API ({nick})"
-            return False
-        except Exception as e:
-            err = str(e).lower()
-            if "flood" in err or "retry after" in err:
-                match = re.search(r"(\d+)", err)
-                wait_sec = int(match.group(1)) + 3 if match else 20
-                last_status_code = f"FloodWait API (сплю {wait_sec}с)"
-                await asyncio.sleep(wait_sec)
+    if check_api:
+        async with api_sem:
+            await asyncio.sleep(0.35)
+            try:
+                await bot.get_chat(f"@{nick}")
+                last_status_code = f"занят в Telegram API ({nick})"
                 return False
-            if "chat not found" not in err and "username not occupied" not in err:
-                last_status_code = f"ошибка API: {err[:25]}"
-                return False
+            except Exception as e:
+                err = str(e).lower()
+                if "flood" in err or "retry after" in err:
+                    match = re.search(r"(\d+)", err)
+                    wait_sec = min(int(match.group(1)), 15) if match else 10
+                    last_status_code = f"FloodWait API (спим {wait_sec}с)"
+                    await asyncio.sleep(wait_sec)
+                elif "chat not found" not in err and "username not occupied" not in err:
+                    last_status_code = f"ошибка API: {err[:25]}"
+                    return False
 
     last_status_code = f"100% СВОБОДЕН ({nick})"
     return True
+async def instant_fetch(bucket: str, count: int = 4) -> list:
+    found = []
+    connector = aiohttp.TCPConnector(limit=12)
+    async with aiohttp.ClientSession(connector=connector) as s:
+        for _ in range(4):
+            cands = [
+                make_rare_5() if bucket == "rare" else make_free_word()
+                for _ in range(6)
+            ]
+            results = await asyncio.gather(
+                *(is_completely_free(s, c, check_api=False) for c in cands)
+            )
+            for cand, ok in zip(cands, results):
+                if ok and cand not in found and cand not in nick_cache[bucket]:
+                    found.append(cand)
+                    if len(found) >= count:
+                        return found
+    return found
+
+
 async def background_worker():
     global last_status_code
     connector = aiohttp.TCPConnector(limit=15)
     async with aiohttp.ClientSession(connector=connector) as s:
         while True:
             try:
-                if len(nick_cache.get("rare", ())) < 60:
-                    cands = [make_rare_5() for _ in range(4)]
+                if len(nick_cache.get("rare", [])) < 60:
+                    cands = [make_rare_5() for _ in range(6)]
                     results = await asyncio.gather(
-                        *(is_completely_free(s, c) for c in cands)
+                        *(is_completely_free(s, c, check_api=False) for c in cands)
                     )
                     added = False
                     for cand, ok in zip(cands, results):
@@ -236,12 +272,12 @@ async def background_worker():
                             added = True
                     if added:
                         save_cache()
-                    await asyncio.sleep(random.uniform(1.2, 2.0))
+                    await asyncio.sleep(random.uniform(0.6, 1.2))
 
-                if len(nick_cache.get("free", ())) < 40:
-                    cands = [make_free_word() for _ in range(3)]
+                if len(nick_cache.get("free", [])) < 40:
+                    cands = [make_free_word() for _ in range(5)]
                     results = await asyncio.gather(
-                        *(is_completely_free(s, c) for c in cands)
+                        *(is_completely_free(s, c, check_api=False) for c in cands)
                     )
                     added = False
                     for cand, ok in zip(cands, results):
@@ -250,14 +286,15 @@ async def background_worker():
                             added = True
                     if added:
                         save_cache()
-                    await asyncio.sleep(random.uniform(1.2, 2.0))
+                    await asyncio.sleep(random.uniform(0.6, 1.2))
 
-                if len(nick_cache.get("rare", ())) >= 60 and len(nick_cache.get("free", ())) >= 40:
+                if len(nick_cache.get("rare", [])) >= 60 and len(nick_cache.get("free", [])) >= 40:
                     last_status_code = "база полная (ожидание)"
-                    await asyncio.sleep(8)
+                    await asyncio.sleep(5)
+            except Exception as e:
+                last_status_code = f"ошибка воркера: {str(e)[:25]}"
+                await asyncio.sleep(2)
 
-            except Exception:
-                await asyncio.sleep(3)
 
 def pop_from_cache(bucket: str, count: int = 4) -> list:
     items = nick_cache.get(bucket, [])
@@ -268,6 +305,7 @@ def pop_from_cache(bucket: str, count: int = 4) -> list:
     save_cache()
     return taken
 
+
 def check_cd(uid: int) -> int:
     if uid in ADMIN_IDS:
         return 0
@@ -277,28 +315,31 @@ def check_cd(uid: int) -> int:
     last_search[uid] = time.time()
     return 0
 
+
 def menu(vip: bool = False) -> Kb:
     rows = []
     if vip:
         rows.append([Btn(text="💎 Найти редкий 5-буквенный ник", callback_data="find_rare")])
     rows.append([Btn(text="🔎 Найти обычный ник (6-7 букв)", callback_data="find_free")])
     if not vip:
-        rows.append([Btn(text="⭐ Купить VIP (50 ⭐)", callback_data="buy_vip")])
+        rows.append([Btn(text="⭐ Купить VIP (19 ⭐️)", callback_data="buy_vip")])
         rows.append([Btn(text="🎁 Бесплатный VIP за друзей", callback_data="ref_info")])
     return Kb(inline_keyboard=rows)
+
 
 @dp.message(Command("stats"))
 async def cmd_stats(m: types.Message):
     if m.from_user.id in ADMIN_IDS:
-        c_rare = len(nick_cache.get("rare", ()))
-        c_free = len(nick_cache.get("free", ()))
+        c_rare = len(nick_cache.get("rare", []))
+        c_free = len(nick_cache.get("free", []))
         text = (
             f"📊 Всего: **{len(known_users)}** | VIP: **{len(vip_users)}** | Оплат: **{len(paid_users)}**\n"
             f"💎 Редкие 5-букв (100% свободные): **{c_rare}**\n"
-            f"📦 Обычные 6-7 букв: **{c_free}**\n"
-            f"📡 Статус: {last_status_code}"
+            f"🔎 Обычные 6-7 букв: **{c_free}**\n"
+            f"📡 Статус: `{last_status_code}`"
         )
         await m.answer(text, parse_mode="Markdown")
+
 
 @dp.message(Command("clear_cache"))
 async def cmd_clear_cache(m: types.Message):
@@ -306,7 +347,7 @@ async def cmd_clear_cache(m: types.Message):
         nick_cache["rare"].clear()
         nick_cache["free"].clear()
         save_cache()
-        await m.answer("🗑 Старая база очищена. Начинаю быстрый поиск 100% свободных редких ников.")
+        await m.answer("🧹 Старая база очищена. Начинаю быстрый поиск 100% свободных редких ников.")
 @dp.message(CommandStart())
 async def cmd_start(m: types.Message):
     uid = m.from_user.id
@@ -353,7 +394,7 @@ async def cmd_start(m: types.Message):
                     try:
                         msg = (
                             f"❌ **Проверка 3/3 не пройдена**\n\n"
-                            f"• Без подарка: **{bad}** из 3 (нужен открытый подарок от Мишки за 15 ⭐ до Пепе).\n"
+                            f"• Без подарка: **{bad}** из 3 (нужен открытый подарок от Мишки за 15 ⭐️ до Пепе).\n"
                             f"• Текущий прогресс: **{len(valid)}/{REF_GOAL}**."
                         )
                         await bot.send_message(inv, msg, parse_mode="Markdown")
@@ -361,10 +402,11 @@ async def cmd_start(m: types.Message):
                         pass
 
     await m.answer(
-        "🔍 **NickRadar** — поиск 100% свободных редких юзернеймов!\n\nВыберите действие:",
+        "🛰 **NickRadar** — поиск 100% свободных редких юзернеймов!\n\nВыберите действие:",
         parse_mode="Markdown",
         reply_markup=menu(uid in vip_users),
     )
+
 
 @dp.callback_query(F.data.in_({"ref_info", "back_main", "buy_vip"}))
 async def cb_nav(c: types.CallbackQuery):
@@ -375,7 +417,7 @@ async def cb_nav(c: types.CallbackQuery):
             description="Доступ к поиску 100% свободных редких 5-буквенных юзернеймов.",
             payload="vip",
             currency="XTR",
-            prices=[LabeledPrice(label="VIP доступ", amount=50)],
+            prices=[LabeledPrice(label="VIP доступ", amount=19)],
         )
     elif c.data == "ref_info":
         me = await bot.get_me()
@@ -385,21 +427,23 @@ async def cb_nav(c: types.CallbackQuery):
         msg = (
             f"🎁 **Бесплатный VIP за друзей**\n\n"
             f"• Пригласи **{REF_GOAL}** друзей по ссылке, и VIP откроется навсегда!\n"
-            f"• Защита от накрутки: после набора 3/3 бот проверит всех — у каждого должен быть открытый подарок (от Мишки за 15 ⭐).\n"
+            f"• Защита от накрутки: после набора 3/3 бот проверит всех — у каждого должен быть открытый подарок (от Мишки за 15 ⭐️ до Пепе).\n"
             f"• Прогресс: **{cnt}/{REF_GOAL}**\n"
             f"• Ссылка (нажми чтобы скопировать):\n{TICK}{link}{TICK}"
         )
         await c.message.edit_text(msg, parse_mode="Markdown", reply_markup=kb)
     elif c.data == "back_main":
         await c.message.edit_text(
-            "🔍 **NickRadar** — поиск 100% свободных редких юзернеймов!\n\nВыберите действие:",
+            "🛰 **NickRadar** — поиск 100% свободных редких юзернеймов!\n\nВыберите действие:",
             parse_mode="Markdown",
             reply_markup=menu(c.from_user.id in vip_users),
         )
 
+
 @dp.pre_checkout_query()
 async def pre_q(q: types.PreCheckoutQuery):
     await q.answer(ok=True)
+
 
 @dp.message(F.successful_payment)
 async def ok_pay(m: types.Message):
@@ -411,6 +455,7 @@ async def ok_pay(m: types.Message):
         parse_mode="Markdown",
         reply_markup=menu(True),
     )
+
 
 @dp.callback_query(F.data.in_({"find_free", "find_rare"}))
 async def cb_search(c: types.CallbackQuery):
@@ -424,13 +469,16 @@ async def cb_search(c: types.CallbackQuery):
     nicks = pop_from_cache(bucket, count=4)
 
     if not nicks:
-        await c.answer("⏳ Ищу 100% свободные ники, подождите 5–10 сек...", show_alert=False)
+        await c.answer("🔎 Ищу 100% свободные ники...", show_alert=False)
+        nicks = await instant_fetch(bucket, count=4)
+
+    if not nicks:
         now = time.strftime("%H:%M:%S")
         msg = (
-            f"⏳ База 100% свободных ников прямо сейчас собирается!\n"
-            f"Все занятые и выставленные на продажу отсеиваются.\n"
-            f"Подождите 10–15 секунд и нажмите ещё раз.\n\n"
-            f"🔄 Обновлено: {now}"
+            "⏳ **База 100% свободных ников прямо сейчас собирается!**\n"
+            "Все занятые и выставленные на продажу отсеиваются.\n"
+            "Подождите 5–10 секунд и нажмите ещё раз.\n\n"
+            f"🔄 Обновлено: `{now}`"
         )
         try:
             await c.message.edit_text(
@@ -455,10 +503,12 @@ async def cb_search(c: types.CallbackQuery):
         reply_markup=menu(c.from_user.id in vip_users),
     )
 
+
 async def main():
     await bot.delete_webhook(drop_pending_updates=True)
     asyncio.create_task(background_worker())
     await dp.start_polling(bot)
+
 
 if __name__ == "__main__":
     asyncio.run(main())
